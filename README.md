@@ -2,6 +2,8 @@
 
 前后端分离的砖厂排队管理系统，支持驾驶员小程序下单排队、工人装车、管理后台与公示大屏。
 
+**生产环境已上线**：https://xingmengai.top （管理后台 `/admin`，公示大屏 `/screen`）
+
 ## 技术栈
 
 | 模块 | 技术 |
@@ -9,18 +11,27 @@
 | 后端 | Go 1.22 + Gin + GORM + MySQL |
 | 小程序 | 微信原生 |
 | Web | Vue 3 + Vite + Element Plus |
-| 部署 | Docker Compose + Nginx |
+| 部署 | 云服务器 systemd + Nginx（本地可用 Docker Compose） |
 
 ## 目录结构
 
 ```
 queuesystem/
   backend/       # Go API
-  miniprogram/   # 微信小程序
+  miniprogram/   # 微信小程序（驾驶员 + 装车工人）
   web/           # 管理后台 + 公示大屏
-  deploy/        # Docker Compose 部署
+  deploy/        # 部署文件（Docker Compose、systemd、Nginx 配置）
   docs/          # 文档
 ```
+
+## 文档索引
+
+| 文档 | 内容 |
+|------|------|
+| [docs/REPORT.md](docs/REPORT.md) | 工作汇报：已完成功能、部署情况、遗留事项 |
+| [docs/LOGIC.md](docs/LOGIC.md) | 业务逻辑：订单状态机、派工算法、ETA、资金结算、权限 |
+| [docs/API.md](docs/API.md) | API 接口文档 |
+| [docs/DEPLOY.md](docs/DEPLOY.md) | 部署指南（云服务器 + 本地 Docker） |
 
 ## 快速开始（本地开发）
 
@@ -41,7 +52,7 @@ set MYSQL_DSN=root:root@tcp(localhost:3306)/queuesystem?charset=utf8mb4&parseTim
 go run ./cmd/server/
 ```
 
-默认管理员：`admin` / `admin123`  
+默认管理员：`admin` / `admin123`（超级管理员）
 默认大屏口令：`888888`
 
 ### 3. 启动 Web 前端
@@ -58,62 +69,57 @@ npm run dev
 ### 4. 小程序
 
 1. 用微信开发者工具打开 `miniprogram/` 目录
-2. 修改 `app.js` 中 `apiBase` 为你的后端地址
-3. 开发模式可使用「开发模式登录」按钮（`DEV_MODE=true` 时后端支持 `dev_test` / `dev_worker` 码）
-
-## Docker 部署
-
-```bash
-cd deploy
-cp .env.example .env   # 修改 JWT_SECRET 等
-cd ../web && npm install && npm run build
-cd ../deploy
-docker compose up -d --build
-```
-
-访问 http://服务器IP/admin/login
+2. 本地调试时将 `miniprogram/config.js` 中 `apiBase` 改为本地后端地址、`devMode` 改为 `true`（显示开发模式登录按钮，后端 `DEV_MODE=true` 时支持 `dev_test` / `dev_worker` 登录码）
+3. 生产使用时 `apiBase` 指向 `https://xingmengai.top/api`、`devMode: false`
 
 ## 角色说明
 
 | 角色 | 入口 | 说明 |
 |------|------|------|
-| 驾驶员 | 小程序 | 绑定手机、充值、下单排队、到厂确认、装车完成 |
-| 装车工人 | 小程序 | 查看装车任务、确认装车完成 |
-| 管理者 | Web /admin | 订单/用户/配置/统计/充值 |
-| 公示大屏 | Web /screen | 口令登录后展示排队与装车队列 |
+| 驾驶员 | 小程序 | 绑定手机、充值/提现、下单排队、到厂确认、取消订单 |
+| 装车工人 | 小程序 | 查看被派订单、开始装车、装车结束 |
+| 超级管理员 | Web /admin | 全部权限，含系统配置与管理员账号管理 |
+| 普通管理员 | Web /admin | 订单/用户/流水/统计等日常操作（不含系统配置） |
+| 公示大屏 | Web /screen | 口令登录，WebSocket 实时展示排队与装车队列 |
 
 ## 核心业务
 
-- 虚拟余额账户：后台充值 + 微信支付充值（预留扩展，开发模式可模拟）
-- 下单扣保证金（可选扣砖款），余额不足禁止下单
-- 砖块数量须为后台配置倍数
-- 排队 ETA 预测与建议出发时间
-- 爽约自动扣款与取消
-- 到达确认后进入装车队列，自动/手动派工
+详细规则见 [docs/LOGIC.md](docs/LOGIC.md)，要点：
 
-## 迁移
+- **订单流转**：排队中 → 已到达 → 装车中 → 已完成；装车开始前保留原排名，开始后排名归零
+- **智能派工**：到达/开始/完成/取消时对全部已到达订单重新派工，空闲工人优先、排名靠前的车优先
+- **ETA 预测**：按每 100 片砖平均耗时（近 7 天数据每日自动更新）逐单计算，自动跳过休息时间段（支持跨天）
+- **资金**：下单扣保证金（可选扣砖款）；完成/取消统一结算，未装车取消退砖款；爽约按分钟累计、结束时统一扣款
+- **爽约**：轮到后超宽限期转爽约，期间完成指定单数仍未到达自动取消
+- **监控**：每天 06:00 检查服务器磁盘/内存，占用过高分级弹窗提醒管理后台
 
-备份以下内容后在新服务器恢复：
+## 部署
 
-1. MySQL 数据：`mysqldump queuesystem > backup.sql`
-2. 上传文件：`uploads` 卷或目录
-3. 环境变量：`.env`
+- **云服务器部署（当前生产方式）**：见 [docs/DEPLOY.md](docs/DEPLOY.md)，后端 systemd 服务 + Nginx HTTPS 反代
+- **本地 Docker 部署**：
 
 ```bash
-docker compose down
-# 恢复数据后
-docker compose up -d
+cd web && npm install && npm run build
+cd ../deploy
+# 编辑 .env（数据库、JWT_SECRET、微信 AppSecret 等）
+docker compose up -d --build
 ```
 
 ## 默认配置
 
-| 配置项 | 默认值 |
-|--------|--------|
-| 砖块倍数 | 1000 |
-| 砖块单价 | 50 分 |
-| 保证金因子 | 10 |
-| 默认行程 | 15 分钟 |
-| 大屏口令 | 888888 |
-| 下单需付砖款 | 关闭 |
+| 配置项 | 键 | 默认值 |
+|--------|----|--------|
+| 砖块倍数 | brick_qty_multiple | 1000 |
+| 砖块单价（分） | brick_unit_price | 50 |
+| 保证金因子（分/片） | deposit_factor | 10 |
+| 每单派工人数 | workers_per_order | 2 |
+| 默认行程（分钟） | default_travel_minutes | 15 |
+| 下单需付砖款 | require_brick_payment | 关闭 |
+| 100 片砖装车平均耗时（秒） | secs_per_100_bricks | 100（每日按近 7 天数据自动更新） |
+| 爽约宽限期（分钟） | grace_minutes | 30 |
+| 爽约扣款（分/分钟） | noshow_deduct_per_minute | 5 |
+| 爽约自动取消单数 | noshow_cancel_after_x | 3 |
+| 休息时间段 | rest_periods | 空（JSON，支持跨天如 22:00-06:00） |
+| 大屏口令 | screen_passcode | 888888 |
 
-可在管理后台「系统配置」中修改。
+可在管理后台「系统配置」中修改（仅超级管理员）。
