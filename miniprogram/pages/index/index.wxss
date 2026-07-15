@@ -1,0 +1,10 @@
+.hero { text-align: center; padding: 48rpx 24rpx; }
+.brand { font-size: 48rpx; font-weight: 700; color: #f48c06; }
+.sub { color: #94a3b8; margin-top: 12rpx; }
+.actions { margin: 24rpx 0; display: flex; flex-direction: column; gap: 16rpx; }
+.section-title { font-weight: 600; margin-bottom: 16rpx; }
+.queue-item { display: flex; justify-content: space-between; padding: 12rpx 0; border-bottom: 1rpx solid #2d3a4f; font-size: 26rpx; }
+.seq { color: #f48c06; font-weight: 700; margin-right: 16rpx; }
+.wait { color: #94a3b8; }
+.empty { color: #64748b; text-align: center; padding: 24rpx; }
+.role { margin-top: 12rpx; color: #93c5fd; font-size: 24rpx; }

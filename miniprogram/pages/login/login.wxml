@@ -1,0 +1,7 @@
+<view class="container login-page">
+  <view class="brand">砖厂排队</view>
+  <view class="desc">驾驶员线上排队，精准到厂</view>
+  <button class="btn-primary" bindtap="wxLogin">微信登录</button>
+  <button bindtap="devLogin" wx:if="{{devMode}}">开发模式登录</button>
+  <button bindtap="devWorkerLogin" wx:if="{{devMode}}">开发模式(工人)</button>
+</view>

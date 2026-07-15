@@ -1,0 +1,10 @@
+<view class="container">
+  <view class="card" wx:for="{{tasks}}" wx:key="id">
+    <view class="order-no">{{item.order_no}}</view>
+    <image wx:if="{{item.vehicle_image_url}}" src="{{item.vehicle_image_url}}" class="thumb" mode="aspectFill" />
+    <view class="info-row"><text>车牌 {{item.plate_no}}</text><text>{{item.driver_name}}</text></view>
+    <view class="info-row"><text>砖数 {{item.brick_count}}</text></view>
+    <button class="btn-primary" bindtap="complete" data-id="{{item.id}}">装车完成</button>
+  </view>
+  <view wx:if="{{!tasks.length}}" class="empty">暂无装车任务</view>
+</view>

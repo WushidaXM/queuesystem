@@ -1,0 +1,30 @@
+<view class="container">
+  <view class="card">
+    <view class="label">砖块数量</view>
+    <input type="number" placeholder="须为{{multiple}}的倍数" bindinput="onBrick" value="{{brickCount}}" />
+    <view class="hint">当前倍数: {{multiple}}</view>
+  </view>
+  <view class="card">
+    <view class="label">预计行程时间(分钟)</view>
+    <input type="number" bindinput="onTravel" value="{{travelMinutes}}" />
+  </view>
+  <view class="card">
+    <view class="label">车牌号</view>
+    <input bindinput="onPlate" value="{{plateNo}}" />
+  </view>
+  <view class="card">
+    <view class="label">驾驶员姓名</view>
+    <input bindinput="onName" value="{{driverName}}" />
+  </view>
+  <view class="card">
+    <view class="label">车辆正面照片</view>
+    <image wx:if="{{vehicleImage}}" src="{{vehicleImageUrl}}" mode="aspectFill" class="preview" />
+    <button bindtap="chooseImage">选择/拍摄照片</button>
+  </view>
+  <view class="card cost">
+    <view>保证金: ¥{{depositYuan}}</view>
+    <view wx:if="{{requireBrick}}">砖款: ¥{{brickYuan}}</view>
+    <view class="total">合计: ¥{{totalYuan}}</view>
+  </view>
+  <button class="btn-primary" bindtap="submit" loading="{{submitting}}">确认下单排队</button>
+</view>

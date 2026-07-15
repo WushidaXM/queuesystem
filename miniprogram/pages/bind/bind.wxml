@@ -1,0 +1,8 @@
+<view class="container">
+  <view class="card">
+    <view class="label">绑定手机号（唯一）</view>
+    <input placeholder="手机号" type="number" maxlength="11" bindinput="onPhone" value="{{phone}}" />
+    <input placeholder="姓名" bindinput="onName" value="{{name}}" style="margin-top:16rpx" />
+    <button class="btn-primary" bindtap="submit" style="margin-top:32rpx">确认绑定</button>
+  </view>
+</view>

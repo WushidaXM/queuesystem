@@ -1,0 +1,34 @@
+<view class="container">
+  <view class="hero card">
+    <view class="brand">砖厂排队</view>
+    <view class="sub">线上排队 · 精准到厂</view>
+  </view>
+
+  <view class="card" wx:if="{{user}}">
+    <view class="label">欢迎，{{user.name || '驾驶员'}}</view>
+    <view class="value">余额 ¥{{balanceYuan}}</view>
+    <view class="role" wx:if="{{user.role === 'worker'}}">工人身份 · <text bindtap="goWorker">查看装车任务</text></view>
+  </view>
+
+  <view class="actions">
+    <button class="btn-primary" bindtap="goCreate" wx:if="{{user.role !== 'worker'}}">立即排队下单</button>
+    <button bindtap="refresh">刷新队列</button>
+  </view>
+
+  <view class="card">
+    <view class="section-title">当前排队 {{queued.length}} 车</view>
+    <view class="queue-item" wx:for="{{queued}}" wx:key="id">
+      <text class="seq">#{{item.queue_position}}</text>
+      <text>{{item.plate_no}} · {{item.driver_name}}</text>
+      <text class="wait">约{{item.est_wait_minutes}}分钟</text>
+    </view>
+    <view wx:if="{{!queued.length}}" class="empty">暂无排队</view>
+  </view>
+
+  <view class="card">
+    <view class="section-title">装车中 {{loading.length}} 车</view>
+    <view class="queue-item" wx:for="{{loading}}" wx:key="id">
+      <text>{{item.plate_no}} · {{item.driver_name}}</text>
+    </view>
+  </view>
+</view>

@@ -1,0 +1,21 @@
+<view class="container" wx:if="{{order}}">
+  <view class="card">
+    <view class="order-no">{{order.order_no}}</view>
+    <text class="status {{order.status}}">{{statusText[order.status]}}</text>
+  </view>
+  <view class="card">
+    <image wx:if="{{order.vehicle_image}}" src="{{imgUrl}}" class="vehicle-img" mode="aspectFill" />
+    <view class="info-row"><text class="label">车牌</text><text>{{order.plate_no}}</text></view>
+    <view class="info-row"><text class="label">驾驶员</text><text>{{order.driver_name}}</text></view>
+    <view class="info-row"><text class="label">电话</text><text>{{order.phone}}</text></view>
+    <view class="info-row"><text class="label">砖数</text><text>{{order.brick_count}}</text></view>
+    <view class="info-row"><text class="label">保证金</text><text>¥{{fenToYuan(order.deposit_amount)}}</text></view>
+    <view class="info-row" wx:if="{{order.queue_position}}"><text class="label">排位</text><text>#{{order.queue_position}}</text></view>
+    <view class="info-row" wx:if="{{order.est_wait_minutes}}"><text class="label">预计等待</text><text>{{order.est_wait_minutes}}分钟</text></view>
+    <view class="info-row" wx:if="{{order.suggest_depart_at}}"><text class="label">建议出发</text><text>{{formatTime(order.suggest_depart_at)}}</text></view>
+    <view class="info-row" wx:if="{{order.arrived_at}}"><text class="label">到达时间</text><text>{{formatTime(order.arrived_at)}}</text></view>
+  </view>
+  <button class="btn-primary" wx:if="{{canArrive}}" bindtap="arrive">已到达砖厂</button>
+  <button class="btn-primary" wx:if="{{canComplete}}" bindtap="complete">装车完成</button>
+  <button wx:if="{{canCancel}}" bindtap="cancel">取消订单</button>
+</view>
