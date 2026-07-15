@@ -16,7 +16,16 @@ api.interceptors.response.use(
     if (d.code !== 0) return Promise.reject(new Error(d.message || '请求失败'))
     return d.data
   },
-  (err) => Promise.reject(err)
+  (err) => {
+    if (err.response && err.response.status === 401) {
+      const isScreen = err.config?.url?.includes('/screen')
+      localStorage.removeItem(isScreen ? 'screen_token' : 'admin_token')
+      window.location.href = isScreen ? '/screen/login' : '/admin/login'
+      return Promise.reject(new Error('登录已过期，请重新登录'))
+    }
+    const msg = err.response?.data?.message || err.message || '网络请求失败'
+    return Promise.reject(new Error(msg))
+  }
 )
 
 export default api

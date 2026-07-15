@@ -11,6 +11,9 @@ Page({
   },
 
   onShow() {
+    if (typeof this.getTabBar === 'function' && this.getTabBar()) {
+      this.getTabBar().setData({ selected: 1 })
+    }
     if (!app.globalData.token) {
       wx.redirectTo({ url: '/pages/login/login' })
       return
@@ -25,6 +28,9 @@ Page({
         ...o,
         vehicle_image_url: api.assetUrl(o.vehicle_image),
         suggest_depart_text: api.formatTime(o.suggest_depart_at),
+        est_loading_text: api.formatTime(o.est_loading_at),
+        wait_text: api.formatWait(o.est_wait_minutes),
+        in_queue: o.status === 'queued' || o.status === 'noshow',
       }))
       this.setData({ orders: mapped })
     } catch (e) {

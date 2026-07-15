@@ -1,5 +1,10 @@
-.hint { color: #64748b; font-size: 22rpx; margin-top: 8rpx; }
 .preview { width: 100%; height: 240rpx; border-radius: 12rpx; margin: 16rpx 0; }
-.cost view { margin: 8rpx 0; color: #cbd5e1; }
-.total { font-size: 32rpx; font-weight: 700; color: #f48c06 !important; margin-top: 16rpx !important; }
-input { background: #0f1419; padding: 16rpx; border-radius: 8rpx; margin-top: 8rpx; }
+.cost view { margin: 8rpx 0; color: #4b5563; }
+.total { font-size: 32rpx; font-weight: 700; color: #e85d04 !important; margin-top: 16rpx !important; }
+.plate-row { display: flex; gap: 16rpx; }
+.plate-region { width: 160rpx; text-align: center; }
+.plate-number { flex: 1; }
+.input-err { border: 2rpx solid #ef4444 !important; background: #fef2f2; }
+.btn-err { border: 2rpx solid #ef4444 !important; }
+.err-text { color: #ef4444; font-size: 22rpx; margin-top: 8rpx; }
+input { border: 2rpx solid transparent; }

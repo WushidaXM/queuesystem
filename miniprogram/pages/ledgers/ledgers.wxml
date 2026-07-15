@@ -1,0 +1,16 @@
+<view class="container">
+  <view class="card">
+    <view class="ledger-item" wx:for="{{ledgers}}" wx:key="id">
+      <view class="ledger-left">
+        <view class="ledger-type">{{typeText[item.type] || item.type}}</view>
+        <view class="ledger-remark" wx:if="{{item.remark}}">{{item.remark}}</view>
+        <view class="time">{{item.time_text}}</view>
+      </view>
+      <view class="ledger-right">
+        <view class="{{item.amount >= 0 ? 'in' : 'out'}}">{{item.amount_text}} 元</view>
+        <view class="after">余额 {{item.balance_text}} 元</view>
+      </view>
+    </view>
+    <view wx:if="{{!ledgers.length}}" class="empty">暂无流水</view>
+  </view>
+</view>

@@ -1,9 +1,12 @@
 package service
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
+	"regexp"
+	"strings"
 	"time"
 
 	"queuesystem/backend/internal/model"
@@ -11,6 +14,77 @@ import (
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
+
+// RestPeriod 每日固定休息时间段（休息期间无法装车）
+type RestPeriod struct {
+	Start string `json:"start"` // "HH:MM"
+	End   string `json:"end"`   // "HH:MM"
+}
+
+func (s *OrderService) restPeriods() []RestPeriod {
+	raw, err := s.config.Get(model.ConfigRestPeriods)
+	if err != nil || raw == "" {
+		return nil
+	}
+	var list []RestPeriod
+	if err := json.Unmarshal([]byte(raw), &list); err != nil {
+		return nil
+	}
+	valid := make([]RestPeriod, 0, len(list))
+	for _, p := range list {
+		if parseHM(p.Start) >= 0 && parseHM(p.End) >= 0 && parseHM(p.Start) < parseHM(p.End) {
+			valid = append(valid, p)
+		}
+	}
+	return valid
+}
+
+// parseHM "HH:MM" -> 当日分钟数，非法返回 -1
+func parseHM(v string) int {
+	var h, m int
+	if _, err := fmt.Sscanf(v, "%d:%d", &h, &m); err != nil {
+		return -1
+	}
+	if h < 0 || h > 23 || m < 0 || m > 59 {
+		return -1
+	}
+	return h*60 + m
+}
+
+// addWorkingMinutes 从 from 起累加 minutes 个工作分钟，跳过每日休息时间段
+func (s *OrderService) addWorkingMinutes(from time.Time, minutes int) time.Time {
+	periods := s.restPeriods()
+	t := from
+	if len(periods) == 0 {
+		return t.Add(time.Duration(minutes) * time.Minute)
+	}
+	// 若起点落在休息时间段内，先跳到该段结束
+	skipRest := func(cur time.Time) time.Time {
+		dayMin := cur.Hour()*60 + cur.Minute()
+		for _, p := range periods {
+			if dayMin >= parseHM(p.Start) && dayMin < parseHM(p.End) {
+				end := parseHM(p.End)
+				return time.Date(cur.Year(), cur.Month(), cur.Day(), end/60, end%60, 0, 0, cur.Location())
+			}
+		}
+		return cur
+	}
+	t = skipRest(t)
+	remain := minutes
+	// 按分钟推进（上限保护：最多推进 14 天）
+	guard := 14 * 24 * 60
+	for remain > 0 && guard > 0 {
+		t = t.Add(time.Minute)
+		guard--
+		t2 := skipRest(t)
+		if t2.Equal(t) {
+			remain--
+		} else {
+			t = t2
+		}
+	}
+	return t
+}
 
 type OrderService struct {
 	db       *gorm.DB
@@ -37,6 +111,20 @@ func (s *OrderService) genOrderNo() string {
 	return "O" + time.Now().Format("20060102150405") + uuid.NewString()[:6]
 }
 
+// 车牌格式：省份汉字 + 发牌机关字母 + 空格 + 5~6位字母数字（如 "云A 98K66"）
+var plateNoRe = regexp.MustCompile(`^[\p{Han}][A-Z] [A-Z0-9]{5,6}$`)
+
+func normalizePlateNo(v string) string {
+	v = strings.ToUpper(strings.TrimSpace(v))
+	v = strings.Join(strings.Fields(v), " ")
+	// 兼容未带空格的输入：在第二个字符后补空格
+	runes := []rune(v)
+	if len(runes) >= 3 && !strings.ContainsRune(v, ' ') {
+		v = string(runes[:2]) + " " + string(runes[2:])
+	}
+	return v
+}
+
 func (s *OrderService) nextQueueSeq(tx *gorm.DB) (int, error) {
 	var maxSeq int
 	tx.Model(&model.Order{}).Where("status IN ?", []model.OrderStatus{
@@ -59,8 +147,9 @@ func (s *OrderService) Create(userID uint, req CreateOrderReq) (*model.Order, er
 	if req.BrickCount <= 0 || req.BrickCount%multiple != 0 {
 		return nil, fmt.Errorf("砖块数量须为 %d 的倍数", multiple)
 	}
-	if req.PlateNo == "" {
-		return nil, errors.New("车牌号不能为空")
+	req.PlateNo = normalizePlateNo(req.PlateNo)
+	if !plateNoRe.MatchString(req.PlateNo) {
+		return nil, errors.New("车牌号格式不正确，例如：云A 98K66")
 	}
 	if req.TravelMinutes <= 0 {
 		req.TravelMinutes = s.config.GetInt(model.ConfigDefaultTravelMinutes, 15)
@@ -158,10 +247,14 @@ func (s *OrderService) ListByUser(userID uint, status string) ([]model.Order, er
 	return orders, err
 }
 
-func (s *OrderService) ListAll(status string, page, size int) ([]model.Order, int64, error) {
+func (s *OrderService) ListAll(status, keyword string, page, size int) ([]model.Order, int64, error) {
 	q := s.db.Model(&model.Order{}).Preload("Workers.Worker")
 	if status != "" {
 		q = q.Where("status = ?", status)
+	}
+	if keyword != "" {
+		like := "%" + keyword + "%"
+		q = q.Where("driver_name LIKE ? OR phone LIKE ? OR order_no LIKE ? OR plate_no LIKE ?", like, like, like, like)
 	}
 	var total int64
 	q.Count(&total)
@@ -222,15 +315,19 @@ func (s *OrderService) RefreshETA(orderID uint) error {
 		}
 	}
 
-	estWait := pos*avgLoad + loadingRemain
-	estTurn := time.Now().Add(time.Duration(estWait) * time.Minute)
+	workingWait := pos*avgLoad + loadingRemain
+	now := time.Now()
+	// 跳过休息时间段，得到真实的预计轮到（开始装车）时间
+	estTurn := s.addWorkingMinutes(now, workingWait)
+	estWait := int(math.Round(estTurn.Sub(now).Minutes()))
 	suggest := estTurn.Add(-time.Duration(order.TravelMinutes) * time.Minute)
 
 	return s.db.Model(order).Updates(map[string]interface{}{
-		"est_wait_minutes":  estWait,
+		"est_wait_minutes":    estWait,
 		"est_loading_minutes": avgLoad,
-		"est_turn_at":       estTurn,
-		"suggest_depart_at": suggest,
+		"est_turn_at":         estTurn,
+		"est_loading_at":      estTurn,
+		"suggest_depart_at":   suggest,
 	}).Error
 }
 
@@ -273,6 +370,17 @@ func (s *OrderService) MarkArrived(userID, orderID uint) (*model.Order, error) {
 	}
 	if order.Status == model.OrderNoshow {
 		updates["completed_while_noshow"] = 0
+		// 到达时冻结累计爽约时长
+		last := order.NoshowStartedAt
+		if order.LastNoshowDeductAt != nil {
+			last = order.LastNoshowDeductAt
+		}
+		if last != nil {
+			if elapsed := int(now.Sub(*last).Minutes()); elapsed >= 1 {
+				updates["noshow_minutes"] = gorm.Expr("noshow_minutes + ?", elapsed)
+			}
+		}
+		updates["last_noshow_deduct_at"] = now
 	}
 	if err := s.db.Model(order).Updates(updates).Error; err != nil {
 		return nil, err
@@ -354,10 +462,8 @@ func (s *OrderService) CompleteLoading(userID uint, orderID uint, isWorker bool)
 	}).Error; err != nil {
 		return nil, err
 	}
-	if order.DepositRemaining > 0 {
-		_ = s.wallet.Refund(order.UserID, order.DepositRemaining, order.ID, model.LedgerDepositRefund, "装车完成退回保证金")
-		_ = s.db.Model(order).Update("deposit_remaining", 0)
-	}
+	// 统一结算：退回保证金并扣除累计爽约款
+	s.settleOrderFunds(order, "装车完成")
 	_ = s.setTurnForNext()
 	_ = s.RefreshAllETA()
 	s.notify()
@@ -392,18 +498,54 @@ func (s *OrderService) Cancel(orderID uint, reason string, byAdmin bool) error {
 	if !byAdmin && order.Status != model.OrderQueued {
 		return errors.New("仅排队中订单可取消")
 	}
-	refund := order.DepositRemaining
+	// 若仍处于爽约状态，先把截止当前的爽约时长累计进去
+	if order.Status == model.OrderNoshow {
+		now := time.Now()
+		last := order.NoshowStartedAt
+		if order.LastNoshowDeductAt != nil {
+			last = order.LastNoshowDeductAt
+		}
+		if last != nil {
+			if elapsed := int(now.Sub(*last).Minutes()); elapsed >= 1 {
+				s.db.Model(order).Updates(map[string]interface{}{
+					"noshow_minutes":        gorm.Expr("noshow_minutes + ?", elapsed),
+					"last_noshow_deduct_at": now,
+				})
+				order.NoshowMinutes += elapsed
+			}
+		}
+	}
 	if err := s.db.Model(order).Updates(map[string]interface{}{
 		"status":        model.OrderCancelled,
 		"cancel_reason": reason,
 	}).Error; err != nil {
 		return err
 	}
-	if refund > 0 {
-		_ = s.wallet.Refund(order.UserID, refund, order.ID, model.LedgerDepositRefund, "订单取消退回保证金")
-	}
+	// 统一结算：退回保证金并结算累计爽约扣款
+	s.settleOrderFunds(order, "订单取消")
 	s.notify()
 	return nil
+}
+
+// settleOrderFunds 订单结束时统一结算：全额退回剩余保证金，再按累计爽约分钟数记一笔扣款
+func (s *OrderService) settleOrderFunds(order *model.Order, scene string) {
+	deposit := order.DepositRemaining
+	deduct := int64(0)
+	if order.NoshowMinutes > 0 {
+		perMin := s.config.GetInt64(model.ConfigNoshowDeductPerMinute, 5)
+		deduct = perMin * int64(order.NoshowMinutes)
+		if deduct > deposit {
+			deduct = deposit
+		}
+	}
+	if deposit > 0 {
+		_ = s.wallet.Refund(order.UserID, deposit, order.ID, model.LedgerDepositRefund, scene+"退回保证金")
+	}
+	if deduct > 0 {
+		_ = s.wallet.Deduct(order.UserID, deduct, order.ID, model.LedgerNoshowDeduct,
+			fmt.Sprintf("%s统一结算爽约扣款（累计%d分钟）", scene, order.NoshowMinutes))
+	}
+	_ = s.db.Model(order).Update("deposit_remaining", 0)
 }
 
 func (s *OrderService) AdminUpdate(orderID uint, updates map[string]interface{}) error {
@@ -437,7 +579,6 @@ func (s *OrderService) WorkerTasks(workerID uint) ([]model.Order, error) {
 
 func (s *OrderService) ProcessNoshow() error {
 	grace := s.config.GetInt(model.ConfigGraceMinutes, 30)
-	deductPerMin := s.config.GetInt64(model.ConfigNoshowDeductPerMinute, 5)
 	cancelAfterX := s.config.GetInt(model.ConfigNoshowCancelAfterX, 3)
 	now := time.Now()
 
@@ -470,32 +611,18 @@ func (s *OrderService) ProcessNoshow() error {
 		front.NoshowStartedAt = &nowCopy
 	}
 
-	if front.DepositRemaining <= 0 {
-		return nil
-	}
-
-	// Deduct per minute since last deduct or noshow start
+	// 累计爽约时长（不立即扣款，订单完成或取消时统一结算）
 	last := front.NoshowStartedAt
 	if front.LastNoshowDeductAt != nil {
 		last = front.LastNoshowDeductAt
 	}
 	elapsed := int(now.Sub(*last).Minutes())
-	if elapsed < 1 {
-		return nil
-	}
-	deduct := deductPerMin * int64(elapsed)
-	if deduct > front.DepositRemaining {
-		deduct = front.DepositRemaining
-	}
-	if deduct > 0 {
-		_ = s.wallet.Deduct(front.UserID, deduct, front.ID, model.LedgerNoshowDeduct, "爽约扣款")
-		remaining := front.DepositRemaining - deduct
+	if elapsed >= 1 {
 		nowCopy := now
 		s.db.Model(&front).Updates(map[string]interface{}{
-			"deposit_remaining":     remaining,
-			"last_noshow_deduct_at":   nowCopy,
+			"noshow_minutes":        gorm.Expr("noshow_minutes + ?", elapsed),
+			"last_noshow_deduct_at": nowCopy,
 		})
-		front.DepositRemaining = remaining
 	}
 
 	// Count completed orders since noshow
@@ -531,7 +658,12 @@ func (s *OrderService) CompleteLoadingWithNoshow(userID, orderID uint, isWorker 
 }
 
 func (s *OrderService) ToCard(o *model.Order) map[string]interface{} {
-	pos, _ := s.positionInQueue(o.ID)
+	// 排位规则：进入装车即为 0（完成后停留为 0）；排队/爽约中为实际名次
+	pos := 0
+	if o.Status == model.OrderQueued || o.Status == model.OrderNoshow {
+		ahead, _ := s.positionInQueue(o.ID)
+		pos = ahead + 1
+	}
 	return map[string]interface{}{
 		"id":                  o.ID,
 		"order_no":            o.OrderNo,
@@ -541,11 +673,12 @@ func (s *OrderService) ToCard(o *model.Order) map[string]interface{} {
 		"driver_name":         o.DriverName,
 		"brick_count":         o.BrickCount,
 		"status":              o.Status,
-		"queue_position":      pos + 1,
+		"queue_position":      pos,
 		"queue_seq":           o.QueueSeq,
 		"est_wait_minutes":    o.EstWaitMinutes,
 		"suggest_depart_at":   o.SuggestDepartAt,
 		"est_turn_at":         o.EstTurnAt,
+		"est_loading_at":      o.EstLoadingAt,
 		"est_loading_minutes": o.EstLoadingMinutes,
 		"deposit_amount":      o.DepositAmount,
 		"brick_amount":        o.BrickAmount,
@@ -555,6 +688,23 @@ func (s *OrderService) ToCard(o *model.Order) map[string]interface{} {
 		"loading_started_at":  o.LoadingStartedAt,
 		"completed_at":        o.CompletedAt,
 		"workers":             o.Workers,
+		"noshow_minutes":      o.NoshowMinutes,
+		"user_id":             o.UserID,
 		"created_at":          o.CreatedAt,
+	}
+}
+
+// SanitizedQueueCard 队列公开卡片：仅暴露排名、砖数、预计时间，保护用户隐私
+func (s *OrderService) SanitizedQueueCard(o *model.Order, mineUserID uint) map[string]interface{} {
+	card := s.ToCard(o)
+	return map[string]interface{}{
+		"id":               card["id"],
+		"queue_position":   card["queue_position"],
+		"brick_count":      card["brick_count"],
+		"est_wait_minutes": card["est_wait_minutes"],
+		"est_turn_at":      card["est_turn_at"],
+		"est_loading_at":   card["est_loading_at"],
+		"status":           card["status"],
+		"is_mine":          o.UserID == mineUserID,
 	}
 }

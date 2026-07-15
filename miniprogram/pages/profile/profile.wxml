@@ -1,0 +1,10 @@
+<view class="container">
+  <view class="card">
+    <view class="label">姓名</view>
+    <input placeholder="请输入姓名" bindinput="onName" value="{{name}}" />
+    <view class="label" style="margin-top:24rpx">绑定手机号</view>
+    <input placeholder="请输入11位手机号" type="number" maxlength="11" bindinput="onPhone" value="{{phone}}" />
+    <view class="hint">手机号用于订单联系，修改后立即生效</view>
+    <button class="btn-primary" bindtap="save" loading="{{saving}}" style="margin-top:32rpx">保存修改</button>
+  </view>
+</view>

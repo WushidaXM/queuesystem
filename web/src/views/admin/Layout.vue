@@ -2,7 +2,7 @@
   <el-container class="admin-layout">
     <el-aside width="220px" class="aside">
       <div class="brand">砖厂排队</div>
-      <el-menu :default-active="route.path" router background-color="#1a2332" text-color="#94a3b8" active-text-color="#f48c06">
+      <el-menu :default-active="route.path" router background-color="#ffffff" text-color="#4b5563" active-text-color="#e85d04">
         <el-menu-item index="/admin/dashboard">仪表盘</el-menu-item>
         <el-menu-item index="/admin/orders">订单管理</el-menu-item>
         <el-menu-item index="/admin/users">用户管理</el-menu-item>
@@ -34,7 +34,7 @@ function logout() {
 
 <style scoped>
 .admin-layout { min-height: 100vh; }
-.aside { background: #1a2332; border-right: 1px solid #2d3a4f; }
-.brand { padding: 1.25rem; font-weight: 700; font-size: 1.1rem; color: #f48c06; }
-.header { display: flex; align-items: center; justify-content: space-between; background: #1a2332; border-bottom: 1px solid #2d3a4f; color: #f0f4f8; }
+.aside { background: #ffffff; border-right: 1px solid #e5e7eb; }
+.brand { padding: 1.25rem; font-weight: 700; font-size: 1.1rem; color: #e85d04; }
+.header { display: flex; align-items: center; justify-content: space-between; background: #ffffff; border-bottom: 1px solid #e5e7eb; color: #1f2937; }
 </style>

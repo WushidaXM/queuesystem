@@ -1,0 +1,42 @@
+<view class="container">
+  <!-- 头像与账号信息 -->
+  <view class="card profile-card" bindtap="goProfile">
+    <view class="avatar">{{loggedIn && user.name ? user.name[0] : '未'}}</view>
+    <view class="profile-info" wx:if="{{loggedIn}}">
+      <view class="profile-name">{{user.name || '未设置姓名'}}</view>
+      <view class="profile-phone">{{user.phone || '未绑定手机号'}}</view>
+    </view>
+    <view class="profile-info" wx:else>
+      <view class="profile-name">未登录</view>
+      <view class="profile-phone">点击登录账号</view>
+    </view>
+    <view class="arrow">›</view>
+  </view>
+
+  <!-- 功能入口 -->
+  <view class="card menu">
+    <view class="menu-item" bindtap="goWallet">
+      <text class="menu-icon">💰</text>
+      <text class="menu-text">我的余额</text>
+      <text class="arrow">›</text>
+    </view>
+    <view class="menu-item" bindtap="goLedgers">
+      <text class="menu-icon">📋</text>
+      <text class="menu-text">最近流水</text>
+      <text class="arrow">›</text>
+    </view>
+    <view class="menu-item" bindtap="goProfile">
+      <text class="menu-icon">✏️</text>
+      <text class="menu-text">修改个人信息</text>
+      <text class="arrow">›</text>
+    </view>
+    <view class="menu-item" wx:if="{{loggedIn && user.role === 'worker'}}" bindtap="goWorker">
+      <text class="menu-icon">🚚</text>
+      <text class="menu-text">装车任务</text>
+      <text class="arrow">›</text>
+    </view>
+  </view>
+
+  <button wx:if="{{loggedIn}}" bindtap="logout" class="logout-btn">退出登录</button>
+  <button wx:else class="btn-primary" bindtap="goLogin">立即登录</button>
+</view>

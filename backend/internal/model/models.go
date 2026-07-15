@@ -51,6 +51,7 @@ const (
 	LedgerNoshowDeduct  LedgerType = "noshow_deduct"
 	LedgerDepositRefund LedgerType = "deposit_refund"
 	LedgerAdminAdjust   LedgerType = "admin_adjust"
+	LedgerWithdrawWX    LedgerType = "withdraw_wx"
 )
 
 type WalletLedger struct {
@@ -104,12 +105,14 @@ type Order struct {
 	EstWaitMinutes     int         `json:"est_wait_minutes"`
 	SuggestDepartAt    *time.Time  `json:"suggest_depart_at"`
 	EstTurnAt          *time.Time  `json:"est_turn_at"`
+	EstLoadingAt       *time.Time  `json:"est_loading_at"`
 	TurnAt             *time.Time  `json:"turn_at"`
 	ArrivedAt          *time.Time  `json:"arrived_at"`
 	LoadingStartedAt   *time.Time  `json:"loading_started_at"`
 	CompletedAt        *time.Time  `json:"completed_at"`
 	NoshowStartedAt    *time.Time  `json:"noshow_started_at"`
 	LastNoshowDeductAt *time.Time  `json:"last_noshow_deduct_at"`
+	NoshowMinutes      int         `gorm:"default:0" json:"noshow_minutes"`
 	CompletedWhileNoshow int       `gorm:"default:0" json:"completed_while_noshow"`
 	CancelReason       string      `gorm:"size:255" json:"cancel_reason"`
 	CreatedAt          time.Time   `json:"created_at"`
@@ -177,4 +180,5 @@ const (
 	ConfigGraceMinutes           = "grace_minutes"
 	ConfigAvgLoadingMinutes      = "avg_loading_minutes"
 	ConfigNoshowCheckIntervalSec = "noshow_check_interval_sec"
+	ConfigRestPeriods            = "rest_periods" // JSON: [{"start":"12:00","end":"13:30"}]
 )

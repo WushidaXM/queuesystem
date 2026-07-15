@@ -127,6 +127,20 @@ func (s *WalletService) completeRecharge(orderNo, txnID string) error {
 	})
 }
 
+// Withdraw 提现到微信零钱（当前为开发模式模拟，直接减余额并记流水）
+func (s *WalletService) Withdraw(userID uint, amount int64) error {
+	if amount <= 0 {
+		return errors.New("提现金额须大于0")
+	}
+	remark := "提现到微信零钱"
+	if s.devMode {
+		remark += "（开发模式模拟）"
+	}
+	return s.db.Transaction(func(tx *gorm.DB) error {
+		return s.addLedger(tx, userID, model.LedgerWithdrawWX, -amount, nil, remark)
+	})
+}
+
 func (s *WalletService) Deduct(userID uint, amount int64, orderID uint, typ model.LedgerType, remark string) error {
 	if amount <= 0 {
 		return nil

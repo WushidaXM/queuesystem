@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"strconv"
 	"sync"
+	"time"
 
 	"queuesystem/backend/internal/config"
 	"queuesystem/backend/internal/middleware"
@@ -78,6 +79,7 @@ func (h *Handlers) Register(r *gin.Engine) {
 			mp.GET("/wallet/ledgers", h.MyLedgers)
 			mp.POST("/wallet/recharge", h.CreateRecharge)
 			mp.POST("/wallet/recharge/confirm", h.ConfirmRecharge)
+			mp.POST("/wallet/withdraw", h.Withdraw)
 			mp.POST("/upload", h.Upload)
 			mp.POST("/orders", h.CreateOrder)
 			mp.GET("/orders", h.MyOrders)
@@ -90,10 +92,15 @@ func (h *Handlers) Register(r *gin.Engine) {
 
 		admin := api.Group("/admin", middleware.Auth(h.cfg, "admin"))
 		{
+			admin.POST("/verify-password", h.VerifyAdminPassword)
 			admin.GET("/stats/dashboard", h.Dashboard)
 			admin.GET("/stats/daily", h.DailyStats)
+			admin.GET("/stats/range", h.StatsRange)
 			admin.GET("/users", h.ListUsers)
+			admin.POST("/users", h.AdminCreateUser)
 			admin.POST("/users/worker", h.CreateWorker)
+			admin.PUT("/users/:id", h.AdminUpdateUser)
+			admin.DELETE("/users/:id", h.AdminDeleteUser)
 			admin.PUT("/users/:id/role", h.SetUserRole)
 			admin.PUT("/users/:id/status", h.SetUserStatus)
 			admin.POST("/users/:id/recharge", h.AdminRecharge)
@@ -165,21 +172,60 @@ func (h *Handlers) ScreenLogin(c *gin.Context) {
 }
 
 func (h *Handlers) MpQueue(c *gin.Context) {
+	claims := middleware.GetClaims(c)
 	queued, loading, err := h.order.QueueBoard()
 	if err != nil {
 		response.ServerError(c, err.Error())
 		return
 	}
+	// 排队/装车队列脱敏：仅返回排名、砖数、预计时间
 	qCards := make([]map[string]interface{}, 0, len(queued))
 	for i := range queued {
-		o, _ := h.order.GetByID(queued[i].ID)
-		qCards = append(qCards, h.order.ToCard(o))
+		qCards = append(qCards, h.order.SanitizedQueueCard(&queued[i], claims.UserID))
 	}
 	lCards := make([]map[string]interface{}, 0, len(loading))
+	mine := make([]map[string]interface{}, 0)
 	for i := range loading {
-		lCards = append(lCards, h.order.ToCard(&loading[i]))
+		lCards = append(lCards, h.order.SanitizedQueueCard(&loading[i], claims.UserID))
+		// 自己的装车订单返回完整信息
+		if loading[i].UserID == claims.UserID {
+			o, _ := h.order.GetByID(loading[i].ID)
+			mine = append(mine, h.order.ToCard(o))
+		}
 	}
-	response.OK(c, gin.H{"queued": qCards, "loading": lCards})
+	response.OK(c, gin.H{"queued": qCards, "loading": lCards, "mine_loading": mine})
+}
+
+func (h *Handlers) Withdraw(c *gin.Context) {
+	var req struct {
+		Amount int64 `json:"amount" binding:"required"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "参数错误")
+		return
+	}
+	claims := middleware.GetClaims(c)
+	if err := h.wallet.Withdraw(claims.UserID, req.Amount); err != nil {
+		response.Fail(c, 400, err.Error())
+		return
+	}
+	response.OK(c, gin.H{"ok": true})
+}
+
+func (h *Handlers) VerifyAdminPassword(c *gin.Context) {
+	var req struct {
+		Password string `json:"password" binding:"required"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "参数错误")
+		return
+	}
+	claims := middleware.GetClaims(c)
+	if err := h.auth.VerifyAdminPassword(claims.UserID, req.Password); err != nil {
+		response.Fail(c, 400, err.Error())
+		return
+	}
+	response.OK(c, gin.H{"ok": true})
 }
 
 func (h *Handlers) PublicConfig(c *gin.Context) {
@@ -407,6 +453,68 @@ func (h *Handlers) DailyStats(c *gin.Context) {
 	response.OK(c, st)
 }
 
+// StatsRange 按日期区间统计（start/end 格式 2006-01-02）
+func (h *Handlers) StatsRange(c *gin.Context) {
+	start, err1 := time.ParseInLocation("2006-01-02", c.Query("start"), time.Local)
+	end, err2 := time.ParseInLocation("2006-01-02", c.Query("end"), time.Local)
+	if err1 != nil || err2 != nil {
+		response.BadRequest(c, "日期格式错误，应为 YYYY-MM-DD")
+		return
+	}
+	st, err := h.stats.StatsRange(start, end)
+	if err != nil {
+		response.ServerError(c, err.Error())
+		return
+	}
+	response.OK(c, st)
+}
+
+func (h *Handlers) AdminCreateUser(c *gin.Context) {
+	var req struct {
+		Phone string `json:"phone" binding:"required"`
+		Name  string `json:"name"`
+		Role  string `json:"role"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "参数错误")
+		return
+	}
+	user, err := h.auth.AdminCreateUser(req.Phone, req.Name, model.UserRole(req.Role))
+	if err != nil {
+		response.Fail(c, 400, err.Error())
+		return
+	}
+	response.OK(c, user)
+}
+
+func (h *Handlers) AdminUpdateUser(c *gin.Context) {
+	id, _ := strconv.ParseUint(c.Param("id"), 10, 64)
+	var req struct {
+		Phone  string `json:"phone"`
+		Name   string `json:"name"`
+		Role   string `json:"role"`
+		Status string `json:"status"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "参数错误")
+		return
+	}
+	if err := h.auth.AdminUpdateUser(uint(id), req.Phone, req.Name, req.Role, req.Status); err != nil {
+		response.Fail(c, 400, err.Error())
+		return
+	}
+	response.OK(c, gin.H{"ok": true})
+}
+
+func (h *Handlers) AdminDeleteUser(c *gin.Context) {
+	id, _ := strconv.ParseUint(c.Param("id"), 10, 64)
+	if err := h.auth.AdminDeleteUser(uint(id)); err != nil {
+		response.Fail(c, 400, err.Error())
+		return
+	}
+	response.OK(c, gin.H{"ok": true})
+}
+
 func (h *Handlers) ListUsers(c *gin.Context) {
 	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
 	size, _ := strconv.Atoi(c.DefaultQuery("size", "20"))
@@ -499,7 +607,7 @@ func (h *Handlers) AdminLedgers(c *gin.Context) {
 func (h *Handlers) AdminOrders(c *gin.Context) {
 	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
 	size, _ := strconv.Atoi(c.DefaultQuery("size", "20"))
-	orders, total, err := h.order.ListAll(c.Query("status"), page, size)
+	orders, total, err := h.order.ListAll(c.Query("status"), c.Query("keyword"), page, size)
 	if err != nil {
 		response.ServerError(c, err.Error())
 		return

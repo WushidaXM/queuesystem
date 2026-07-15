@@ -87,4 +87,15 @@ module.exports = {
     const d = new Date(t)
     return `${d.getMonth() + 1}/${d.getDate()} ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`
   },
+  // 等待时长格式化：<1小时→X分钟；<1天→X小时X分钟；≥1天→X天X小时X分钟
+  formatWait(min) {
+    min = parseInt(min)
+    if (isNaN(min) || min < 0) return '-'
+    if (min < 60) return `${min}分钟`
+    const d = Math.floor(min / 1440)
+    const h = Math.floor((min % 1440) / 60)
+    const m = min % 60
+    if (d > 0) return `${d}天${h}小时${m}分钟`
+    return `${h}小时${m}分钟`
+  },
 }

@@ -6,24 +6,28 @@
     "pages/order/create",
     "pages/order/list",
     "pages/order/detail",
+    "pages/mine/mine",
     "pages/wallet/wallet",
+    "pages/ledgers/ledgers",
+    "pages/profile/profile",
     "pages/worker/tasks"
   ],
   "window": {
     "navigationBarTitleText": "砖厂排队",
-    "navigationBarBackgroundColor": "#1a2332",
-    "navigationBarTextStyle": "white",
-    "backgroundColor": "#0f1419"
+    "navigationBarBackgroundColor": "#ffffff",
+    "navigationBarTextStyle": "black",
+    "backgroundColor": "#f5f6f8"
   },
   "tabBar": {
-    "color": "#94a3b8",
-    "selectedColor": "#f48c06",
-    "backgroundColor": "#1a2332",
-    "borderStyle": "black",
+    "custom": true,
+    "color": "#6b7280",
+    "selectedColor": "#e85d04",
+    "backgroundColor": "#ffffff",
+    "borderStyle": "white",
     "list": [
       { "pagePath": "pages/index/index", "text": "首页" },
       { "pagePath": "pages/order/list", "text": "订单" },
-      { "pagePath": "pages/wallet/wallet", "text": "钱包" }
+      { "pagePath": "pages/mine/mine", "text": "我的" }
     ]
   },
   "style": "v2",

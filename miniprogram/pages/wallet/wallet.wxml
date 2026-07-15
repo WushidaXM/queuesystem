@@ -5,20 +5,9 @@
   </view>
 
   <view class="card">
-    <view class="label">充值金额（元）</view>
-    <input type="digit" placeholder="输入充值金额" bindinput="onAmount" value="{{amount}}" />
-    <button class="btn-primary" bindtap="recharge" loading="{{loading}}">微信充值（开发模式模拟）</button>
-  </view>
-
-  <view class="card">
-    <view class="section-title">最近流水</view>
-    <view class="ledger-item" wx:for="{{ledgers}}" wx:key="id">
-      <view>
-        <view>{{typeText[item.type]}}</view>
-        <view class="time">{{formatTime(item.created_at)}}</view>
-      </view>
-      <view class="{{item.amount >= 0 ? 'in' : 'out'}}">{{item.amount >= 0 ? '+' : ''}}{{fenToYuan(item.amount)}}</view>
-    </view>
-    <view wx:if="{{!ledgers.length}}" class="empty">暂无流水</view>
+    <view class="label">金额（元）</view>
+    <input type="digit" placeholder="输入充值或提现金额" bindinput="onAmount" value="{{amount}}" />
+    <button class="btn-primary" bindtap="recharge" loading="{{loading}}">充值</button>
+    <button class="btn-withdraw" bindtap="withdraw" loading="{{loading}}">提现到微信零钱</button>
   </view>
 </view>

@@ -23,10 +23,19 @@ Page({
     try {
       const order = await api.get(`/mp/orders/${this.orderId}`)
       const imgUrl = api.assetUrl(order.vehicle_image)
+      const inQueue = order.status === 'queued' || order.status === 'noshow'
       this.setData({
-        order,
+        order: {
+          ...order,
+          deposit_yuan: api.fenToYuan(order.deposit_amount),
+          wait_text: api.formatWait(order.est_wait_minutes),
+          est_loading_text: api.formatTime(order.est_loading_at),
+          suggest_depart_text: api.formatTime(order.suggest_depart_at),
+          arrived_text: api.formatTime(order.arrived_at),
+          in_queue: inQueue,
+        },
         imgUrl,
-        canArrive: order.status === 'queued' || order.status === 'noshow',
+        canArrive: inQueue,
         canComplete: order.status === 'loading',
         canCancel: order.status === 'queued',
       })

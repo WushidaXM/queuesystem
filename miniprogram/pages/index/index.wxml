@@ -15,20 +15,31 @@
     <button bindtap="refresh">刷新队列</button>
   </view>
 
-  <view class="card">
-    <view class="section-title">当前排队 {{queued.length}} 车</view>
-    <view class="queue-item" wx:for="{{queued}}" wx:key="id">
-      <text class="seq">#{{item.queue_position}}</text>
-      <text>{{item.plate_no}} · {{item.driver_name}}</text>
-      <text class="wait">约{{item.est_wait_minutes}}分钟</text>
+  <!-- 我的装车中订单（仅自己可见，置于排队卡片上方） -->
+  <view class="card mine-loading" wx:for="{{mineLoading}}" wx:key="id">
+    <view class="mine-header">
+      <text class="order-no">{{item.order_no}}</text>
+      <text class="status loading">装车中</text>
     </view>
-    <view wx:if="{{!queued.length}}" class="empty">暂无排队</view>
+    <image wx:if="{{item.vehicle_image_url}}" src="{{item.vehicle_image_url}}" class="thumb" mode="aspectFill" />
+    <view class="info-line"><text class="info-label">车牌号</text><text class="info-value">{{item.plate_no}}</text></view>
+    <view class="info-line"><text class="info-label">驾驶员</text><text class="info-value">{{item.driver_name}}</text></view>
+    <view class="info-line"><text class="info-label">砖数</text><text class="info-value">{{item.brick_count}}</text></view>
+    <button class="btn-complete" bindtap="completeLoading" data-id="{{item.id}}">装车完成</button>
   </view>
 
   <view class="card">
-    <view class="section-title">装车中 {{loading.length}} 车</view>
+    <view class="section-title">当前排队 {{queued.length}} 车</view>
     <view class="queue-item" wx:for="{{loading}}" wx:key="id">
-      <text>{{item.plate_no}} · {{item.driver_name}}</text>
+      <text class="seq">排在0车</text>
+      <text>砖数 {{item.brick_count}}</text>
+      <text class="wait">装车中</text>
     </view>
+    <view class="queue-item" wx:for="{{queued}}" wx:key="id">
+      <text class="seq">第{{item.queue_position}}名</text>
+      <text>砖数 {{item.brick_count}}</text>
+      <text class="wait">约{{item.wait_text}}</text>
+    </view>
+    <view wx:if="{{!queued.length && !loading.length}}" class="empty">暂无排队</view>
   </view>
 </view>

@@ -61,6 +61,7 @@ func SeedDefaults(db *gorm.DB) error {
 		model.ConfigGraceMinutes:           "30",
 		model.ConfigAvgLoadingMinutes:      "45",
 		model.ConfigNoshowCheckIntervalSec: "60",
+		model.ConfigRestPeriods:            "[]",
 	}
 	for k, v := range defaults {
 		var cnt int64

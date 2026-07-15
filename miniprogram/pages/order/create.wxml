@@ -1,25 +1,32 @@
 <view class="container">
   <view class="card">
     <view class="label">砖块数量</view>
-    <input type="number" placeholder="须为{{multiple}}的倍数" bindinput="onBrick" value="{{brickCount}}" />
-    <view class="hint">当前倍数: {{multiple}}</view>
+    <input type="number" placeholder="请输入砖块数量" bindinput="onBrick" value="{{brickCount}}" class="{{errors.brickCount ? 'input-err' : ''}}" />
+    <view class="err-text" wx:if="{{errors.brickCount}}">{{errors.brickCount}}</view>
   </view>
   <view class="card">
-    <view class="label">预计行程时间(分钟)</view>
-    <input type="number" bindinput="onTravel" value="{{travelMinutes}}" />
+    <view class="label">出发到砖厂预计行程时间（分钟）</view>
+    <input type="number" placeholder="请输入分钟数" bindinput="onTravel" value="{{travelMinutes}}" class="{{errors.travel ? 'input-err' : ''}}" />
+    <view class="err-text" wx:if="{{errors.travel}}">{{errors.travel}}</view>
   </view>
   <view class="card">
     <view class="label">车牌号</view>
-    <input bindinput="onPlate" value="{{plateNo}}" />
+    <view class="plate-row">
+      <input class="plate-region {{errors.plate ? 'input-err' : ''}}" placeholder="云A" maxlength="2" bindinput="onPlateRegion" value="{{plateRegion}}" />
+      <input class="plate-number {{errors.plate ? 'input-err' : ''}}" placeholder="98K66" maxlength="6" bindinput="onPlateNumber" value="{{plateNumber}}" />
+    </view>
+    <view class="err-text" wx:if="{{errors.plate}}">{{errors.plate}}</view>
   </view>
   <view class="card">
     <view class="label">驾驶员姓名</view>
-    <input bindinput="onName" value="{{driverName}}" />
+    <input placeholder="请输入姓名" bindinput="onName" value="{{driverName}}" class="{{errors.name ? 'input-err' : ''}}" />
+    <view class="err-text" wx:if="{{errors.name}}">{{errors.name}}</view>
   </view>
   <view class="card">
-    <view class="label">车辆正面照片</view>
+    <view class="label">车辆正面照片（要求车牌清晰可见）</view>
     <image wx:if="{{vehicleImage}}" src="{{vehicleImageUrl}}" mode="aspectFill" class="preview" />
-    <button bindtap="chooseImage">选择/拍摄照片</button>
+    <button bindtap="chooseImage" class="{{errors.image ? 'btn-err' : ''}}">选择/拍摄照片</button>
+    <view class="err-text" wx:if="{{errors.image}}">{{errors.image}}</view>
   </view>
   <view class="card cost">
     <view>保证金: ¥{{depositYuan}}</view>

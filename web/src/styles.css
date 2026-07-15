@@ -1,13 +1,13 @@
 :root {
-  --bg: #0f1419;
-  --surface: #1a2332;
+  --bg: #f5f6f8;
+  --surface: #ffffff;
   --accent: #e85d04;
   --accent-soft: #f48c06;
-  --text: #f0f4f8;
-  --muted: #94a3b8;
-  --border: #2d3a4f;
-  --success: #22c55e;
-  --warning: #eab308;
+  --text: #1f2937;
+  --muted: #6b7280;
+  --border: #e5e7eb;
+  --success: #16a34a;
+  --warning: #d97706;
 }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -19,14 +19,14 @@ body {
   min-height: 100vh;
 }
 
-a { color: var(--accent-soft); text-decoration: none; }
+a { color: var(--accent); text-decoration: none; }
 
 .page-center {
   min-height: 100vh;
   display: flex;
   align-items: center;
   justify-content: center;
-  background: radial-gradient(ellipse at 20% 0%, #1e3a5f 0%, var(--bg) 55%);
+  background: linear-gradient(160deg, #fff7ed 0%, var(--bg) 55%);
 }
 
 .login-card {
@@ -35,6 +35,7 @@ a { color: var(--accent-soft); text-decoration: none; }
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 12px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.06);
 }
 
 .login-card h1 {
@@ -47,4 +48,10 @@ a { color: var(--accent-soft); text-decoration: none; }
   color: var(--muted);
   font-size: 0.875rem;
   margin-bottom: 1.5rem;
+}
+
+/* 公示大屏保持深色风格 */
+.screen-board {
+  background: #0f1419;
+  color: #f0f4f8;
 }

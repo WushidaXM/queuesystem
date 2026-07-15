@@ -171,6 +171,86 @@ func (s *AuthService) ListUsers(role string, page, size int) ([]model.User, int6
 	return users, total, err
 }
 
+// VerifyAdminPassword 校验管理员密码（敏感操作二次验证）
+func (s *AuthService) VerifyAdminPassword(adminID uint, password string) error {
+	var admin model.AdminUser
+	if err := s.db.First(&admin, adminID).Error; err != nil {
+		return errors.New("管理员不存在")
+	}
+	if bcrypt.CompareHashAndPassword([]byte(admin.PasswordHash), []byte(password)) != nil {
+		return errors.New("管理员密码错误")
+	}
+	return nil
+}
+
+// AdminCreateUser 后台新建用户
+func (s *AuthService) AdminCreateUser(phone, name string, role model.UserRole) (*model.User, error) {
+	if phone == "" {
+		return nil, errors.New("手机号不能为空")
+	}
+	var existing model.User
+	if err := s.db.Where("phone = ?", phone).First(&existing).Error; err == nil {
+		return nil, errors.New("手机号已存在")
+	} else if !errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, err
+	}
+	if role == "" {
+		role = model.RoleDriver
+	}
+	user := model.User{
+		OpenID: fmt.Sprintf("manual_%s_%d", phone, time.Now().UnixNano()),
+		Phone:  phone,
+		Name:   name,
+		Role:   role,
+		Status: model.UserStatusActive,
+	}
+	if err := s.db.Create(&user).Error; err != nil {
+		return nil, err
+	}
+	_ = s.db.Create(&model.Wallet{UserID: user.ID})
+	return &user, nil
+}
+
+// AdminUpdateUser 后台修改用户信息
+func (s *AuthService) AdminUpdateUser(userID uint, phone, name, role, status string) error {
+	var user model.User
+	if err := s.db.First(&user, userID).Error; err != nil {
+		return errors.New("用户不存在")
+	}
+	updates := map[string]interface{}{}
+	if phone != "" && phone != user.Phone {
+		var existing model.User
+		if err := s.db.Where("phone = ? AND id <> ?", phone, userID).First(&existing).Error; err == nil {
+			return errors.New("手机号已被其他用户使用")
+		}
+		updates["phone"] = phone
+	}
+	if name != "" {
+		updates["name"] = name
+	}
+	if role != "" {
+		updates["role"] = role
+	}
+	if status != "" {
+		updates["status"] = status
+	}
+	if len(updates) == 0 {
+		return errors.New("无有效更新字段")
+	}
+	return s.db.Model(&user).Updates(updates).Error
+}
+
+// AdminDeleteUser 后台删除用户（软删除）
+func (s *AuthService) AdminDeleteUser(userID uint) error {
+	var cnt int64
+	s.db.Model(&model.Order{}).Where("user_id = ? AND status IN ?", userID,
+		[]model.OrderStatus{model.OrderQueued, model.OrderNoshow, model.OrderArrived, model.OrderLoading}).Count(&cnt)
+	if cnt > 0 {
+		return errors.New("该用户有进行中的订单，无法删除")
+	}
+	return s.db.Delete(&model.User{}, userID).Error
+}
+
 func (s *AuthService) SetUserRole(userID uint, role model.UserRole) error {
 	return s.db.Model(&model.User{}).Where("id = ?", userID).Update("role", role).Error
 }

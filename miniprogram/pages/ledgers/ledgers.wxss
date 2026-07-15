@@ -1,0 +1,9 @@
+.ledger-item { display: flex; justify-content: space-between; align-items: flex-start; padding: 20rpx 0; border-bottom: 1rpx solid #f3f4f6; }
+.ledger-item:last-child { border-bottom: none; }
+.ledger-type { font-size: 30rpx; font-weight: 600; }
+.ledger-remark { font-size: 24rpx; color: #6b7280; margin-top: 4rpx; }
+.time { color: #9ca3af; font-size: 22rpx; margin-top: 6rpx; }
+.ledger-right { text-align: right; }
+.in { color: #16a34a; font-size: 32rpx; font-weight: 700; }
+.out { color: #ef4444; font-size: 32rpx; font-weight: 700; }
+.after { color: #9ca3af; font-size: 22rpx; margin-top: 6rpx; }
