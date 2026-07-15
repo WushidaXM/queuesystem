@@ -9,6 +9,9 @@
 .profile-name { font-size: 34rpx; font-weight: 600; }
 .profile-phone { font-size: 26rpx; color: #6b7280; margin-top: 8rpx; }
 .arrow { color: #9ca3af; font-size: 40rpx; }
+.balance-card { padding: 32rpx 24rpx; background: linear-gradient(135deg, #e85d04, #f48c06); }
+.balance-label { color: rgba(255, 255, 255, 0.85); font-size: 26rpx; }
+.balance-value { color: #ffffff; font-size: 56rpx; font-weight: 700; margin-top: 8rpx; }
 .menu { padding: 0 24rpx; }
 .menu-item { display: flex; align-items: center; padding: 28rpx 0; border-bottom: 1rpx solid #f3f4f6; }
 .menu-item:last-child { border-bottom: none; }

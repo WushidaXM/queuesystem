@@ -11,13 +11,14 @@
       <el-form-item label="工人休息时间段">
         <div class="rest-list">
           <div class="rest-row" v-for="(p, i) in restPeriods" :key="i">
-            <el-time-select v-model="p.start" start="00:00" step="00:30" end="23:30" placeholder="开始" style="width:130px" />
+            <el-time-picker v-model="p.start" format="HH:mm" value-format="HH:mm" placeholder="开始" style="width:130px" />
             <span>至</span>
-            <el-time-select v-model="p.end" start="00:00" step="00:30" end="23:30" placeholder="结束" style="width:130px" />
+            <el-time-picker v-model="p.end" format="HH:mm" value-format="HH:mm" placeholder="结束" style="width:130px" />
+            <span class="hint" v-if="p.start && p.end && p.start > p.end">（跨天：至次日 {{ p.end }}）</span>
             <el-button size="small" type="danger" @click="restPeriods.splice(i, 1)">删除</el-button>
           </div>
           <el-button size="small" @click="restPeriods.push({ start: '12:00', end: '13:00' })">添加休息时间段</el-button>
-          <div class="hint">休息时间内无法装车，预计等待时间会自动顺延</div>
+          <div class="hint">可精确到分钟；支持跨天时间段（如 22:00 至次日 06:00）。休息时间内无法装车，预计等待时间会自动顺延</div>
         </div>
       </el-form-item>
 
@@ -49,7 +50,7 @@ const fields = [
   { key: 'require_brick_payment', label: '下单需付砖款', type: 'bool', hint: '' },
   { key: 'screen_passcode', label: '大屏口令', hint: '公示大屏登录口令' },
   { key: 'grace_minutes', label: '到厂宽限（分钟）', hint: '轮到后多久未到算爽约' },
-  { key: 'avg_loading_minutes', label: '预计装车（分钟）', hint: '无历史数据时使用' },
+  { key: 'secs_per_100_bricks', label: '100片砖装车平均耗时（秒）', hint: '每天根据最近7天完成订单自动计算；无数据时可手动设置，默认100秒' },
 ]
 
 onMounted(async () => {
@@ -72,8 +73,8 @@ async function save() {
   // 每次保存配置都需要验证管理员密码
   await verifyAdminPassword('保存系统配置需要验证管理员密码')
   for (const p of restPeriods.value) {
-    if (!p.start || !p.end || p.start >= p.end) {
-      ElMessage.error('休息时间段填写有误：开始时间必须早于结束时间')
+    if (!p.start || !p.end || p.start === p.end) {
+      ElMessage.error('休息时间段填写有误：开始与结束时间不能为空或相同（开始晚于结束表示跨天）')
       return
     }
   }

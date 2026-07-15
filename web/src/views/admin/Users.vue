@@ -4,19 +4,21 @@
       <h2>用户管理</h2>
       <div>
         <el-button type="primary" @click="openCreate">新增用户</el-button>
-        <el-button @click="showWorker = true">注册工人</el-button>
       </div>
     </div>
-    <el-tabs v-model="role" @tab-change="load">
+    <el-tabs v-model="role" @tab-change="onTabChange">
       <el-tab-pane label="全部" name="" />
       <el-tab-pane label="驾驶员" name="driver" />
       <el-tab-pane label="工人" name="worker" />
+      <el-tab-pane label="管理员" name="admins" />
     </el-tabs>
-    <el-table :data="list" stripe>
-      <el-table-column prop="id" label="ID" width="80" />
-      <el-table-column prop="name" label="姓名" />
-      <el-table-column prop="phone" label="手机号码" width="140" />
-      <el-table-column label="角色" width="110">
+
+    <!-- 小程序用户列表 -->
+    <el-table v-if="role !== 'admins'" :data="list" stripe>
+      <el-table-column prop="id" label="ID" width="70" />
+      <el-table-column prop="name" label="姓名" min-width="100" />
+      <el-table-column prop="phone" label="手机号码" min-width="130" />
+      <el-table-column label="角色" width="100">
         <template #default="{ row }">{{ roleTextMap[row.role] || row.role }}</template>
       </el-table-column>
       <el-table-column label="状态" width="90">
@@ -29,13 +31,9 @@
       <el-table-column label="余额（元）" width="110">
         <template #default="{ row }">{{ fenToYuan(row.wallet?.balance ?? 0) }}</template>
       </el-table-column>
-      <el-table-column label="充值" width="100">
+      <el-table-column label="操作" min-width="300">
         <template #default="{ row }">
           <el-button size="small" type="primary" @click="recharge(row)">充值</el-button>
-        </template>
-      </el-table-column>
-      <el-table-column label="管理" width="220">
-        <template #default="{ row }">
           <el-button size="small" @click="openEdit(row)">编辑</el-button>
           <el-button size="small" :type="row.status === 'active' ? 'warning' : 'success'" @click="toggleStatus(row)">
             {{ row.status === 'active' ? '禁用' : '启用' }}
@@ -45,27 +43,44 @@
       </el-table-column>
     </el-table>
 
-    <el-dialog v-model="showWorker" title="注册工人" width="400px">
-      <el-form label-width="90px">
-        <el-form-item label="手机号码"><el-input v-model="workerForm.phone" /></el-form-item>
-        <el-form-item label="姓名"><el-input v-model="workerForm.name" /></el-form-item>
-      </el-form>
-      <template #footer>
-        <el-button @click="showWorker = false">取消</el-button>
-        <el-button type="primary" @click="createWorker">创建</el-button>
-      </template>
-    </el-dialog>
+    <!-- 管理员账号列表 -->
+    <el-table v-else :data="admins" stripe>
+      <el-table-column prop="id" label="ID" width="70" />
+      <el-table-column prop="username" label="登录用户名" min-width="140" />
+      <el-table-column prop="name" label="姓名" min-width="120" />
+      <el-table-column label="级别" width="130">
+        <template #default="{ row }">
+          <el-tag :type="row.role === 'super' ? 'danger' : 'primary'">
+            {{ row.role === 'super' ? '超级管理员' : '管理员' }}
+          </el-tag>
+        </template>
+      </el-table-column>
+      <el-table-column label="操作" min-width="140">
+        <template #default="{ row }">
+          <el-button v-if="row.role !== 'super' && isSuper" size="small" type="danger" @click="removeAdmin(row)">删除</el-button>
+          <span v-else style="color:#9ca3af">—</span>
+        </template>
+      </el-table-column>
+    </el-table>
 
-    <el-dialog v-model="showCreate" title="新增用户" width="400px">
-      <el-form label-width="90px">
-        <el-form-item label="手机号码"><el-input v-model="createForm.phone" /></el-form-item>
-        <el-form-item label="姓名"><el-input v-model="createForm.name" /></el-form-item>
+    <el-dialog v-model="showCreate" title="新增用户" width="420px">
+      <el-form label-width="100px">
         <el-form-item label="角色">
           <el-select v-model="createForm.role" style="width:100%">
             <el-option label="驾驶员" value="driver" />
             <el-option label="装车工人" value="worker" />
+            <el-option v-if="isSuper" label="管理员" value="admin" />
           </el-select>
         </el-form-item>
+        <template v-if="createForm.role === 'admin'">
+          <el-form-item label="登录用户名"><el-input v-model="createForm.username" /></el-form-item>
+          <el-form-item label="登录密码"><el-input v-model="createForm.password" type="password" show-password /></el-form-item>
+          <el-form-item label="姓名"><el-input v-model="createForm.name" /></el-form-item>
+        </template>
+        <template v-else>
+          <el-form-item label="手机号码"><el-input v-model="createForm.phone" /></el-form-item>
+          <el-form-item label="姓名"><el-input v-model="createForm.name" /></el-form-item>
+        </template>
       </el-form>
       <template #footer>
         <el-button @click="showCreate = false">取消</el-button>
@@ -93,45 +108,63 @@
 </template>
 
 <script setup>
-import { ref, onMounted, onUnmounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import api, { fenToYuan } from '../../api'
 import { verifyAdminPassword, roleTextMap, userStatusTextMap } from '../../verify'
 
 const list = ref([])
+const admins = ref([])
 const role = ref('')
-const showWorker = ref(false)
 const showCreate = ref(false)
 const showEdit = ref(false)
-const workerForm = ref({ phone: '', name: '' })
-const createForm = ref({ phone: '', name: '', role: 'driver' })
+const createForm = ref({ phone: '', name: '', role: 'driver', username: '', password: '' })
 const editForm = ref({ id: 0, phone: '', name: '', role: '' })
+const isSuper = computed(() => localStorage.getItem('admin_role') === 'super')
 let timer = null
 
 async function load() {
+  if (role.value === 'admins') {
+    const data = await api.get('/admin/admins')
+    admins.value = data.list
+    return
+  }
   const data = await api.get('/admin/users', { params: { role: role.value, page: 1, size: 100 } })
   list.value = data.list
 }
 
-async function createWorker() {
-  await verifyAdminPassword('创建工人需要验证管理员密码')
-  await api.post('/admin/users/worker', workerForm.value)
-  ElMessage.success('工人已创建')
-  showWorker.value = false
+function onTabChange() {
   load()
 }
 
 async function openCreate() {
-  createForm.value = { phone: '', name: '', role: 'driver' }
+  createForm.value = { phone: '', name: '', role: 'driver', username: '', password: '' }
   showCreate.value = true
 }
 
 async function createUser() {
   await verifyAdminPassword('新增用户需要验证管理员密码')
-  await api.post('/admin/users', createForm.value)
-  ElMessage.success('用户已创建')
-  showCreate.value = false
-  load()
+  try {
+    if (createForm.value.role === 'admin') {
+      await api.post('/admin/admins', {
+        username: createForm.value.username,
+        password: createForm.value.password,
+        name: createForm.value.name,
+      })
+      ElMessage.success('管理员账号已创建')
+    } else {
+      await api.post('/admin/users', {
+        phone: createForm.value.phone,
+        name: createForm.value.name,
+        role: createForm.value.role,
+      })
+      ElMessage.success('用户已创建')
+    }
+    showCreate.value = false
+    load()
+  } catch (e) {
+    ElMessage.error(e.message)
+  }
 }
 
 function openEdit(row) {
@@ -165,6 +198,22 @@ async function removeUser(row) {
   await verifyAdminPassword('删除用户需要验证管理员密码')
   try {
     await api.delete(`/admin/users/${row.id}`)
+    ElMessage.success('已删除')
+  } catch (e) {
+    ElMessage.error(e.message)
+  }
+  load()
+}
+
+async function removeAdmin(row) {
+  await ElMessageBox.confirm(`确定删除管理员「${row.name || row.username}」？`, '警告', {
+    type: 'warning',
+    confirmButtonText: '删除',
+    cancelButtonText: '取消',
+  })
+  await verifyAdminPassword('删除管理员需要验证管理员密码')
+  try {
+    await api.delete(`/admin/admins/${row.id}`)
     ElMessage.success('已删除')
   } catch (e) {
     ElMessage.error(e.message)

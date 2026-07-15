@@ -32,7 +32,8 @@ func (s *OrderService) restPeriods() []RestPeriod {
 	}
 	valid := make([]RestPeriod, 0, len(list))
 	for _, p := range list {
-		if parseHM(p.Start) >= 0 && parseHM(p.End) >= 0 && parseHM(p.Start) < parseHM(p.End) {
+		// start > end 表示跨天（如 22:00 - 次日 06:00），仅要求两端合法且不相等
+		if parseHM(p.Start) >= 0 && parseHM(p.End) >= 0 && parseHM(p.Start) != parseHM(p.End) {
 			valid = append(valid, p)
 		}
 	}
@@ -58,13 +59,24 @@ func (s *OrderService) addWorkingMinutes(from time.Time, minutes int) time.Time 
 	if len(periods) == 0 {
 		return t.Add(time.Duration(minutes) * time.Minute)
 	}
-	// 若起点落在休息时间段内，先跳到该段结束
+	// 若起点落在休息时间段内，先跳到该段结束；支持跨天段（start > end 表示到次日 end）
 	skipRest := func(cur time.Time) time.Time {
 		dayMin := cur.Hour()*60 + cur.Minute()
 		for _, p := range periods {
-			if dayMin >= parseHM(p.Start) && dayMin < parseHM(p.End) {
-				end := parseHM(p.End)
-				return time.Date(cur.Year(), cur.Month(), cur.Day(), end/60, end%60, 0, 0, cur.Location())
+			start, end := parseHM(p.Start), parseHM(p.End)
+			if start < end {
+				if dayMin >= start && dayMin < end {
+					return time.Date(cur.Year(), cur.Month(), cur.Day(), end/60, end%60, 0, 0, cur.Location())
+				}
+			} else {
+				// 跨天：当日 start 之后 → 次日 end；当日 end 之前 → 当日 end
+				if dayMin >= start {
+					next := cur.AddDate(0, 0, 1)
+					return time.Date(next.Year(), next.Month(), next.Day(), end/60, end%60, 0, 0, cur.Location())
+				}
+				if dayMin < end {
+					return time.Date(cur.Year(), cur.Month(), cur.Day(), end/60, end%60, 0, 0, cur.Location())
+				}
 			}
 		}
 		return cur
@@ -193,7 +205,6 @@ func (s *OrderService) Create(userID uint, req CreateOrderReq) (*model.Order, er
 		if err != nil {
 			return err
 		}
-		avgLoad := s.config.GetInt(model.ConfigAvgLoadingMinutes, 45)
 		order = model.Order{
 			OrderNo:           s.genOrderNo(),
 			UserID:            userID,
@@ -208,7 +219,7 @@ func (s *OrderService) Create(userID uint, req CreateOrderReq) (*model.Order, er
 			DepositAmount:     deposit,
 			BrickAmount:       brickAmt,
 			DepositRemaining:  deposit,
-			EstLoadingMinutes: avgLoad,
+			EstLoadingMinutes: s.EstLoadingMinutesFor(req.BrickCount),
 		}
 		if err := tx.Create(&order).Error; err != nil {
 			return err
@@ -249,7 +260,12 @@ func (s *OrderService) ListByUser(userID uint, status string) ([]model.Order, er
 
 func (s *OrderService) ListAll(status, keyword string, page, size int) ([]model.Order, int64, error) {
 	q := s.db.Model(&model.Order{}).Preload("Workers.Worker")
-	if status != "" {
+	switch status {
+	case "", "all":
+		// 全部
+	case "unfinished":
+		q = q.Where("status IN ?", []model.OrderStatus{model.OrderQueued, model.OrderNoshow, model.OrderArrived, model.OrderLoading})
+	default:
 		q = q.Where("status = ?", status)
 	}
 	if keyword != "" {
@@ -290,6 +306,37 @@ func (s *OrderService) positionInQueue(orderID uint) (int, error) {
 	return int(ahead), nil
 }
 
+// secsPer100Bricks 100片砖装车平均耗时（秒）
+func (s *OrderService) secsPer100Bricks() int {
+	v := s.config.GetInt(model.ConfigSecsPer100Bricks, 100)
+	if v <= 0 {
+		v = 100
+	}
+	return v
+}
+
+// EstLoadingMinutesFor 按砖数计算预计装车耗时（分钟）= 每100片耗时(秒) × 砖数 ÷ 100 ÷ 60
+func (s *OrderService) EstLoadingMinutesFor(brickCount int) int {
+	mins := int(math.Ceil(float64(s.secsPer100Bricks()) * float64(brickCount) / 100.0 / 60.0))
+	if mins < 1 {
+		mins = 1
+	}
+	return mins
+}
+
+// UpdateSecsPer100FromHistory 按最近7天完成订单计算每100片砖装车耗时（秒），有数据才更新
+func (s *OrderService) UpdateSecsPer100FromHistory() {
+	since := time.Now().AddDate(0, 0, -7)
+	var avg float64
+	s.db.Model(&model.Order{}).
+		Where("status = ? AND loading_started_at IS NOT NULL AND completed_at IS NOT NULL AND brick_count > 0 AND completed_at >= ?",
+			model.OrderCompleted, since).
+		Select("AVG(TIMESTAMPDIFF(SECOND, loading_started_at, completed_at) / brick_count * 100)").Scan(&avg)
+	if avg > 0 {
+		_ = s.config.Set(model.ConfigSecsPer100Bricks, fmt.Sprintf("%d", int(math.Round(avg))))
+	}
+}
+
 func (s *OrderService) RefreshETA(orderID uint) error {
 	order, err := s.GetByID(orderID)
 	if err != nil {
@@ -298,24 +345,32 @@ func (s *OrderService) RefreshETA(orderID uint) error {
 	if order.Status != model.OrderQueued && order.Status != model.OrderNoshow {
 		return nil
 	}
-	avgLoad := s.avgLoadingMinutes()
-	pos, _ := s.positionInQueue(orderID)
 
-	var loadingCount int64
-	s.db.Model(&model.Order{}).Where("status = ?", model.OrderLoading).Count(&loadingCount)
-	loadingRemain := 0
-	if loadingCount > 0 {
-		var loading model.Order
-		if err := s.db.Where("status = ?", model.OrderLoading).Order("loading_started_at asc").First(&loading).Error; err == nil && loading.LoadingStartedAt != nil {
-			elapsed := int(time.Since(*loading.LoadingStartedAt).Minutes())
-			loadingRemain = avgLoad - elapsed
-			if loadingRemain < 0 {
-				loadingRemain = 0
-			}
+	// 前方等待时间 = 装车中订单剩余耗时 + 已到达订单整单耗时 + 排在前面订单的整单耗时（逐单按砖数计算）
+	workingWait := 0
+	var loadingOrders []model.Order
+	s.db.Where("status = ?", model.OrderLoading).Find(&loadingOrders)
+	for _, lo := range loadingOrders {
+		est := s.EstLoadingMinutesFor(lo.BrickCount)
+		if lo.LoadingStartedAt != nil {
+			est -= int(time.Since(*lo.LoadingStartedAt).Minutes())
+		}
+		if est > 0 {
+			workingWait += est
 		}
 	}
+	var arrivedOrders []model.Order
+	s.db.Where("status = ?", model.OrderArrived).Find(&arrivedOrders)
+	for _, ao := range arrivedOrders {
+		workingWait += s.EstLoadingMinutesFor(ao.BrickCount)
+	}
+	var aheadOrders []model.Order
+	s.db.Where("status IN ? AND queue_seq < ?",
+		[]model.OrderStatus{model.OrderQueued, model.OrderNoshow}, order.QueueSeq).Find(&aheadOrders)
+	for _, q := range aheadOrders {
+		workingWait += s.EstLoadingMinutesFor(q.BrickCount)
+	}
 
-	workingWait := pos*avgLoad + loadingRemain
 	now := time.Now()
 	// 跳过休息时间段，得到真实的预计轮到（开始装车）时间
 	estTurn := s.addWorkingMinutes(now, workingWait)
@@ -324,7 +379,7 @@ func (s *OrderService) RefreshETA(orderID uint) error {
 
 	return s.db.Model(order).Updates(map[string]interface{}{
 		"est_wait_minutes":    estWait,
-		"est_loading_minutes": avgLoad,
+		"est_loading_minutes": s.EstLoadingMinutesFor(order.BrickCount),
 		"est_turn_at":         estTurn,
 		"est_loading_at":      estTurn,
 		"suggest_depart_at":   suggest,
@@ -339,17 +394,6 @@ func (s *OrderService) RefreshAllETA() error {
 		_ = s.RefreshETA(id)
 	}
 	return nil
-}
-
-func (s *OrderService) avgLoadingMinutes() int {
-	cfg := s.config.GetInt(model.ConfigAvgLoadingMinutes, 45)
-	var avg float64
-	s.db.Model(&model.Order{}).Where("status = ? AND loading_started_at IS NOT NULL AND completed_at IS NOT NULL", model.OrderCompleted).
-		Select("AVG(TIMESTAMPDIFF(MINUTE, loading_started_at, completed_at))").Scan(&avg)
-	if avg > 0 {
-		return int(math.Round(avg))
-	}
-	return cfg
 }
 
 func (s *OrderService) MarkArrived(userID, orderID uint) (*model.Order, error) {
@@ -386,6 +430,7 @@ func (s *OrderService) MarkArrived(userID, orderID uint) (*model.Order, error) {
 		return nil, err
 	}
 	order, _ = s.GetByID(orderID)
+	// 到达后仅自动派工，状态保持"已到达"，由工人点击"开始装车"后才进入装车中
 	if err := s.autoAssignWorkers(order); err != nil {
 		return nil, err
 	}
@@ -394,26 +439,57 @@ func (s *OrderService) MarkArrived(userID, orderID uint) (*model.Order, error) {
 }
 
 func (s *OrderService) autoAssignWorkers(order *model.Order) error {
+	var existing int64
+	s.db.Model(&model.OrderWorker{}).Where("order_id = ?", order.ID).Count(&existing)
+	if existing > 0 {
+		return nil
+	}
 	cnt := s.config.GetInt(model.ConfigWorkersPerOrder, 2)
 	var workers []model.User
 	s.db.Where("role = ? AND status = ?", model.RoleWorker, model.UserStatusActive).Limit(cnt).Find(&workers)
-	if len(workers) == 0 {
-		// no workers, still move to loading for manual assign
-	} else {
-		for _, w := range workers {
-			_ = s.db.Create(&model.OrderWorker{OrderID: order.ID, WorkerUserID: w.ID, AssignedAt: time.Now()})
+	for _, w := range workers {
+		_ = s.db.Create(&model.OrderWorker{OrderID: order.ID, WorkerUserID: w.ID, AssignedAt: time.Now()})
+	}
+	return nil
+}
+
+// StartLoading 开始装车：仅已到达状态可开始；被派工人（或订单驾驶员/管理员）可操作
+func (s *OrderService) StartLoading(userID, orderID uint, isWorker, byAdmin bool) (*model.Order, error) {
+	order, err := s.GetByID(orderID)
+	if err != nil {
+		return nil, err
+	}
+	if order.Status == model.OrderLoading {
+		return order, nil
+	}
+	if order.Status != model.OrderArrived {
+		return nil, errors.New("订单未处于已到达状态，无法开始装车")
+	}
+	if !byAdmin {
+		if isWorker {
+			var cnt int64
+			s.db.Model(&model.OrderWorker{}).Where("order_id = ? AND worker_user_id = ?", orderID, userID).Count(&cnt)
+			if cnt == 0 {
+				return nil, errors.New("您未被分配到此订单")
+			}
+		} else if order.UserID != userID {
+			return nil, errors.New("无权操作此订单")
 		}
 	}
 	now := time.Now()
-	return s.db.Model(order).Updates(map[string]interface{}{
+	if err := s.db.Model(order).Updates(map[string]interface{}{
 		"status":             model.OrderLoading,
 		"loading_started_at": now,
-	}).Error
+	}).Error; err != nil {
+		return nil, err
+	}
+	_ = s.RefreshAllETA()
+	s.notify()
+	return s.GetByID(orderID)
 }
 
 func (s *OrderService) AssignWorkers(orderID uint, workerIDs []uint) error {
-	order, err := s.GetByID(orderID)
-	if err != nil {
+	if _, err := s.GetByID(orderID); err != nil {
 		return err
 	}
 	s.db.Where("order_id = ?", orderID).Delete(&model.OrderWorker{})
@@ -424,13 +500,7 @@ func (s *OrderService) AssignWorkers(orderID uint, workerIDs []uint) error {
 		}
 		_ = s.db.Create(&model.OrderWorker{OrderID: orderID, WorkerUserID: wid, AssignedAt: time.Now()})
 	}
-	if order.Status == model.OrderArrived {
-		now := time.Now()
-		return s.db.Model(order).Updates(map[string]interface{}{
-			"status":             model.OrderLoading,
-			"loading_started_at": now,
-		}).Error
-	}
+	// 派工不再改变订单状态，由工人点击"开始装车"进入装车中
 	s.notify()
 	return nil
 }
@@ -549,6 +619,13 @@ func (s *OrderService) settleOrderFunds(order *model.Order, scene string) {
 }
 
 func (s *OrderService) AdminUpdate(orderID uint, updates map[string]interface{}) error {
+	order, err := s.GetByID(orderID)
+	if err != nil {
+		return err
+	}
+	if order.Status == model.OrderCompleted || order.Status == model.OrderCancelled {
+		return errors.New("已完成/已取消的订单不允许修改")
+	}
 	allowed := map[string]bool{
 		"brick_count": true, "travel_minutes": true, "plate_no": true,
 		"driver_name": true, "phone": true, "status": true,
@@ -565,15 +642,19 @@ func (s *OrderService) AdminUpdate(orderID uint, updates map[string]interface{})
 	return s.db.Model(&model.Order{}).Where("id = ?", orderID).Updates(safe).Error
 }
 
-func (s *OrderService) WorkerTasks(workerID uint) ([]model.Order, error) {
+// WorkerTasks 工人被派到的订单。scope=all 返回全部（含历史）；否则仅活动单（排队/爽约/已到达/装车中）
+func (s *OrderService) WorkerTasks(workerID uint, scope string) ([]model.Order, error) {
 	var orderIDs []uint
 	s.db.Model(&model.OrderWorker{}).Where("worker_user_id = ?", workerID).Pluck("order_id", &orderIDs)
 	if len(orderIDs) == 0 {
 		return []model.Order{}, nil
 	}
+	q := s.db.Where("id IN ?", orderIDs)
+	if scope != "all" {
+		q = q.Where("status IN ?", []model.OrderStatus{model.OrderQueued, model.OrderNoshow, model.OrderArrived, model.OrderLoading})
+	}
 	var orders []model.Order
-	err := s.db.Where("id IN ? AND status = ?", orderIDs, model.OrderLoading).
-		Preload("Workers.Worker").Order("loading_started_at asc").Find(&orders).Error
+	err := q.Preload("Workers.Worker").Order("id desc").Find(&orders).Error
 	return orders, err
 }
 
@@ -698,13 +779,14 @@ func (s *OrderService) ToCard(o *model.Order) map[string]interface{} {
 func (s *OrderService) SanitizedQueueCard(o *model.Order, mineUserID uint) map[string]interface{} {
 	card := s.ToCard(o)
 	return map[string]interface{}{
-		"id":               card["id"],
-		"queue_position":   card["queue_position"],
-		"brick_count":      card["brick_count"],
-		"est_wait_minutes": card["est_wait_minutes"],
-		"est_turn_at":      card["est_turn_at"],
-		"est_loading_at":   card["est_loading_at"],
-		"status":           card["status"],
-		"is_mine":          o.UserID == mineUserID,
+		"id":                 card["id"],
+		"queue_position":     card["queue_position"],
+		"brick_count":        card["brick_count"],
+		"est_wait_minutes":   card["est_wait_minutes"],
+		"est_turn_at":        card["est_turn_at"],
+		"est_loading_at":     card["est_loading_at"],
+		"loading_started_at": card["loading_started_at"],
+		"status":             card["status"],
+		"is_mine":            o.UserID == mineUserID,
 	}
 }

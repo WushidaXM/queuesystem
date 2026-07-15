@@ -98,9 +98,13 @@ func (s *AuthService) AdminLogin(username, password string) (string, *model.Admi
 	if bcrypt.CompareHashAndPassword([]byte(admin.PasswordHash), []byte(password)) != nil {
 		return "", nil, errors.New("用户名或密码错误")
 	}
+	role := admin.Role
+	if role == "" {
+		role = model.AdminRoleAdmin
+	}
 	token, err := jwtutil.Sign(s.cfg.JWTSecret, jwtutil.Claims{
 		UserID:   admin.ID,
-		Role:     "admin",
+		Role:     role,
 		Username: admin.Username,
 		Scope:    jwtutil.ScopeAdmin,
 	}, 24*time.Hour)
@@ -249,6 +253,64 @@ func (s *AuthService) AdminDeleteUser(userID uint) error {
 		return errors.New("该用户有进行中的订单，无法删除")
 	}
 	return s.db.Delete(&model.User{}, userID).Error
+}
+
+// ListAdmins 管理员账号列表
+func (s *AuthService) ListAdmins() ([]model.AdminUser, error) {
+	var admins []model.AdminUser
+	err := s.db.Order("id asc").Find(&admins).Error
+	return admins, err
+}
+
+// CreateAdmin 新建普通管理员账号（仅超级管理员可调用，权限在 handler 层校验）
+func (s *AuthService) CreateAdmin(username, password, name string) (*model.AdminUser, error) {
+	if username == "" || password == "" {
+		return nil, errors.New("用户名和密码不能为空")
+	}
+	var existing model.AdminUser
+	if err := s.db.Where("username = ?", username).First(&existing).Error; err == nil {
+		return nil, errors.New("用户名已存在")
+	} else if !errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, err
+	}
+	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	if err != nil {
+		return nil, err
+	}
+	admin := model.AdminUser{
+		Username:     username,
+		PasswordHash: string(hash),
+		Name:         name,
+		Role:         model.AdminRoleAdmin,
+	}
+	if err := s.db.Create(&admin).Error; err != nil {
+		return nil, err
+	}
+	return &admin, nil
+}
+
+// DeleteAdmin 删除管理员账号（不允许删除超级管理员）
+func (s *AuthService) DeleteAdmin(adminID uint) error {
+	var admin model.AdminUser
+	if err := s.db.First(&admin, adminID).Error; err != nil {
+		return errors.New("管理员不存在")
+	}
+	if admin.Role == model.AdminRoleSuper {
+		return errors.New("超级管理员不可删除")
+	}
+	return s.db.Delete(&admin).Error
+}
+
+// ResetAdminPassword 重置管理员密码
+func (s *AuthService) ResetAdminPassword(adminID uint, password string) error {
+	if password == "" {
+		return errors.New("密码不能为空")
+	}
+	hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
+	if err != nil {
+		return err
+	}
+	return s.db.Model(&model.AdminUser{}).Where("id = ?", adminID).Update("password_hash", string(hash)).Error
 }
 
 func (s *AuthService) SetUserRole(userID uint, role model.UserRole) error {

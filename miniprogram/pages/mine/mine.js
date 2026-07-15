@@ -5,6 +5,7 @@ Page({
   data: {
     user: null,
     loggedIn: false,
+    balanceYuan: '0.00',
   },
 
   onShow() {
@@ -23,6 +24,8 @@ Page({
       const user = await api.get('/mp/me')
       app.globalData.user = user
       this.setData({ user, loggedIn: true })
+      const wallet = await api.get('/mp/wallet')
+      this.setData({ balanceYuan: api.fenToYuan(wallet.balance) })
     } catch (e) {
       this.setData({ user: null, loggedIn: false })
     }

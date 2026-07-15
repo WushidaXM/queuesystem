@@ -137,11 +137,18 @@ type SystemConfig struct {
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
+// AdminRole：super=超级管理员（可改系统配置），admin=普通管理员
+const (
+	AdminRoleSuper = "super"
+	AdminRoleAdmin = "admin"
+)
+
 type AdminUser struct {
 	ID           uint      `gorm:"primaryKey" json:"id"`
 	Username     string    `gorm:"size:64;uniqueIndex" json:"username"`
 	PasswordHash string    `gorm:"size:255" json:"-"`
 	Name         string    `gorm:"size:64" json:"name"`
+	Role         string    `gorm:"size:16;default:admin" json:"role"`
 	CreatedAt    time.Time `json:"created_at"`
 }
 
@@ -180,5 +187,6 @@ const (
 	ConfigGraceMinutes           = "grace_minutes"
 	ConfigAvgLoadingMinutes      = "avg_loading_minutes"
 	ConfigNoshowCheckIntervalSec = "noshow_check_interval_sec"
-	ConfigRestPeriods            = "rest_periods" // JSON: [{"start":"12:00","end":"13:30"}]
+	ConfigRestPeriods            = "rest_periods" // JSON: [{"start":"12:00","end":"13:30"}]，支持跨天如 22:00-06:00
+	ConfigSecsPer100Bricks       = "secs_per_100_bricks" // 100片砖装车平均耗时（秒），每日按近7天数据自动更新
 )

@@ -62,6 +62,7 @@ func SeedDefaults(db *gorm.DB) error {
 		model.ConfigAvgLoadingMinutes:      "45",
 		model.ConfigNoshowCheckIntervalSec: "60",
 		model.ConfigRestPeriods:            "[]",
+		model.ConfigSecsPer100Bricks:       "100",
 	}
 	for k, v := range defaults {
 		var cnt int64
@@ -80,11 +81,14 @@ func SeedDefaults(db *gorm.DB) error {
 			Username:     "admin",
 			PasswordHash: string(hash),
 			Name:         "系统管理员",
+			Role:         model.AdminRoleSuper,
 		}).Error; err != nil {
 			return err
 		}
 		log.Println("seed: default admin user admin / admin123")
 	}
+	// 保底：内置 admin 账号始终为超级管理员
+	db.Model(&model.AdminUser{}).Where("username = ?", "admin").Update("role", model.AdminRoleSuper)
 	return nil
 }
 

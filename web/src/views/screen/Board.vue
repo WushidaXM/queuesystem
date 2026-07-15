@@ -95,11 +95,12 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
+/* 白天风格：浅色背景 + 深色文字 */
 .screen-board {
   min-height: 100vh;
-  background: linear-gradient(160deg, #0a1628 0%, #0f1419 40%, #1a0f0a 100%);
+  background: linear-gradient(160deg, #fdfaf5 0%, #f5f6f8 50%, #fef3e8 100%);
   padding: 1.5rem 2rem;
-  color: #f0f4f8;
+  color: #1f2937;
 }
 .screen-header {
   display: flex;
@@ -113,9 +114,9 @@ onUnmounted(() => {
   font-size: 2.5rem;
   font-weight: 900;
   letter-spacing: 0.05em;
-  color: #f48c06;
+  color: #e85d04;
 }
-.time { font-size: 1.25rem; color: #94a3b8; }
+.time { font-size: 1.25rem; color: #6b7280; }
 .columns { display: grid; grid-template-columns: 1fr 1fr; gap: 2rem; }
 .column h2 {
   font-size: 1.5rem;
@@ -123,6 +124,7 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   gap: 0.5rem;
+  color: #1f2937;
 }
 .count {
   background: #e85d04;
@@ -137,21 +139,22 @@ onUnmounted(() => {
   gap: 1rem;
 }
 .order-card {
-  background: rgba(26, 35, 50, 0.9);
-  border: 1px solid #2d3a4f;
+  background: #ffffff;
+  border: 1px solid #e5e7eb;
   border-radius: 10px;
   padding: 1rem;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
   animation: fadeIn 0.4s ease;
 }
-.order-card.active { border-color: #e85d04; box-shadow: 0 0 20px rgba(232, 93, 4, 0.2); }
+.order-card.active { border-color: #e85d04; box-shadow: 0 0 16px rgba(232, 93, 4, 0.18); }
 .card-top { display: flex; justify-content: space-between; margin-bottom: 0.5rem; }
-.seq { font-weight: 700; color: #f48c06; font-size: 1.25rem; }
-.status { font-size: 0.75rem; color: #94a3b8; }
-.status.loading { color: #22c55e; }
-.vehicle-img { width: 100%; height: 100px; object-fit: cover; border-radius: 6px; margin: 0.5rem 0; }
-.plate { font-size: 1.25rem; font-weight: 700; }
-.name { color: #cbd5e1; margin: 0.25rem 0; }
-.meta { font-size: 0.8rem; color: #64748b; }
-.empty { color: #64748b; padding: 2rem; text-align: center; grid-column: 1 / -1; }
+.seq { font-weight: 700; color: #e85d04; font-size: 1.25rem; }
+.status { font-size: 0.75rem; color: #6b7280; }
+.status.loading { color: #16a34a; }
+.vehicle-img { width: 100%; height: 100px; object-fit: cover; border-radius: 6px; margin: 0.5rem 0; background: #f3f4f6; }
+.plate { font-size: 1.25rem; font-weight: 700; color: #111827; }
+.name { color: #4b5563; margin: 0.25rem 0; }
+.meta { font-size: 0.8rem; color: #6b7280; }
+.empty { color: #9ca3af; padding: 2rem; text-align: center; grid-column: 1 / -1; }
 @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 </style>

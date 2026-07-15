@@ -50,8 +50,8 @@ a { color: var(--accent); text-decoration: none; }
   margin-bottom: 1.5rem;
 }
 
-/* 公示大屏保持深色风格 */
+/* 公示大屏白天风格 */
 .screen-board {
-  background: #0f1419;
-  color: #f0f4f8;
+  background: #f5f6f8;
+  color: #1f2937;
 }

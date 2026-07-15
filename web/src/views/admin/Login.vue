@@ -31,6 +31,7 @@ async function login() {
   try {
     const data = await api.post('/admin/login', form.value)
     localStorage.setItem('admin_token', data.token)
+    localStorage.setItem('admin_role', (data.admin && data.admin.role) || 'admin')
     router.push('/admin/dashboard')
   } catch (e) {
     ElMessage.error(e.message)

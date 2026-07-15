@@ -15,6 +15,7 @@ const routes = [
       { path: '', redirect: '/admin/dashboard' },
       { path: 'dashboard', component: () => import('./views/admin/Dashboard.vue') },
       { path: 'orders', component: () => import('./views/admin/Orders.vue') },
+      { path: 'orders/:id', component: () => import('./views/admin/OrderDetail.vue') },
       { path: 'users', component: () => import('./views/admin/Users.vue') },
       { path: 'config', component: () => import('./views/admin/Config.vue') },
       { path: 'ledgers', component: () => import('./views/admin/Ledgers.vue') },

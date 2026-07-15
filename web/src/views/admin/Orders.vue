@@ -15,7 +15,9 @@
             <el-button @click="search">搜索</el-button>
           </template>
         </el-input>
-        <el-select v-model="status" placeholder="状态筛选" clearable @change="search" style="width:140px">
+        <el-select v-model="status" placeholder="状态筛选" @change="search" style="width:140px">
+          <el-option label="全部" value="all" />
+          <el-option label="未完成" value="unfinished" />
           <el-option label="排队中" value="queued" />
           <el-option label="爽约" value="noshow" />
           <el-option label="已到达" value="arrived" />
@@ -25,17 +27,21 @@
         </el-select>
       </div>
     </div>
-    <el-table :data="list" stripe v-loading="loading">
-      <el-table-column prop="order_no" label="订单号" width="180" />
-      <el-table-column prop="driver_name" label="驾驶员" />
-      <el-table-column prop="phone" label="联系电话" width="130" />
+    <el-table :data="list" stripe>
+      <el-table-column label="订单号" width="180">
+        <template #default="{ row }">
+          <el-link type="primary" @click="goDetail(row)">{{ row.order_no }}</el-link>
+        </template>
+      </el-table-column>
+      <el-table-column prop="driver_name" label="驾驶员" width="90" />
+      <el-table-column prop="phone" label="联系电话" width="120" />
       <el-table-column prop="plate_no" label="车牌" width="110" />
-      <el-table-column prop="brick_count" label="砖数" width="80" />
-      <el-table-column label="状态" width="90">
+      <el-table-column prop="brick_count" label="砖数" width="70" />
+      <el-table-column label="状态" width="80">
         <template #default="{ row }">{{ statusTextMap[row.status] || row.status }}</template>
       </el-table-column>
-      <el-table-column prop="queue_position" label="排位" width="70" />
-      <el-table-column label="装车工人" width="140">
+      <el-table-column prop="queue_position" label="排位" width="60" />
+      <el-table-column label="装车工人" width="130">
         <template #default="{ row }">
           <span v-if="row.workers && row.workers.length">
             {{ row.workers.map((w) => (w.worker && w.worker.name) || w.worker_user_id).join('、') }}
@@ -43,13 +49,16 @@
           <span v-else style="color:#9ca3af">未派工</span>
         </template>
       </el-table-column>
-      <el-table-column label="预计装车">
+      <el-table-column label="预计装车时间" width="120">
         <template #default="{ row }">{{ formatTime(row.est_loading_at) }}</template>
       </el-table-column>
-      <el-table-column label="建议出发">
-        <template #default="{ row }">{{ formatTime(row.suggest_depart_at) }}</template>
+      <el-table-column label="预计装车耗时" width="110">
+        <template #default="{ row }">{{ row.est_loading_minutes }}分钟</template>
       </el-table-column>
-      <el-table-column label="操作" width="180">
+      <el-table-column label="装车开始时间" width="120">
+        <template #default="{ row }">{{ formatTime(row.loading_started_at) }}</template>
+      </el-table-column>
+      <el-table-column label="操作" width="160">
         <template #default="{ row }">
           <el-button size="small" @click="openAssign(row)">派工</el-button>
           <el-button size="small" type="danger" v-if="row.status !== 'completed' && row.status !== 'cancelled'" @click="cancel(row)">取消</el-button>
@@ -72,39 +81,40 @@
 
 <script setup>
 import { ref, onMounted, onUnmounted } from 'vue'
+import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import api, { formatTime } from '../../api'
 import { statusTextMap } from '../../verify'
 
+const router = useRouter()
 const list = ref([])
 const total = ref(0)
 const page = ref(1)
 const size = 20
-const status = ref('')
+const status = ref('unfinished') // 默认加载未完成订单
 const keyword = ref('')
-const loading = ref(false)
 const assignVisible = ref(false)
 const currentOrder = ref(null)
 const workers = ref([])
 const selectedWorkers = ref([])
 let timer = null
 
+// 数据到达后直接替换，不显示加载动画
 async function load() {
-  loading.value = true
-  try {
-    const data = await api.get('/admin/orders', {
-      params: { page: page.value, size, status: status.value, keyword: keyword.value },
-    })
-    list.value = data.list
-    total.value = data.total
-  } finally {
-    loading.value = false
-  }
+  const data = await api.get('/admin/orders', {
+    params: { page: page.value, size, status: status.value, keyword: keyword.value },
+  })
+  list.value = data.list
+  total.value = data.total
 }
 
 function search() {
   page.value = 1
   load()
+}
+
+function goDetail(row) {
+  router.push(`/admin/orders/${row.id}`)
 }
 
 async function openAssign(row) {

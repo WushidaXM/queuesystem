@@ -1,10 +1,22 @@
 <view class="container">
   <view class="card" wx:for="{{tasks}}" wx:key="id">
-    <view class="order-no">{{item.order_no}}</view>
-    <image wx:if="{{item.vehicle_image_url}}" src="{{item.vehicle_image_url}}" class="thumb" mode="aspectFill" />
-    <view class="info-row"><text>车牌 {{item.plate_no}}</text><text>{{item.driver_name}}</text></view>
-    <view class="info-row"><text>砖数 {{item.brick_count}}</text></view>
-    <button class="btn-primary" bindtap="complete" data-id="{{item.id}}">装车完成</button>
+    <view class="task-header">
+      <text class="order-no">{{item.order_no}}</text>
+      <text class="status">{{item.status_text}}</text>
+    </view>
+    <view class="task-body">
+      <image wx:if="{{item.vehicle_image_url}}" src="{{item.vehicle_image_url}}" class="thumb" mode="aspectFill" />
+      <view class="task-info">
+        <view class="info-row"><text>车牌 {{item.plate_no}}</text></view>
+        <view class="info-row"><text>驾驶员 {{item.driver_name}}</text></view>
+        <view class="info-row"><text>砖数 {{item.brick_count}}</text></view>
+        <view class="info-row" wx:if="{{item.arrived_at}}"><text>到达 {{item.arrived_text}}</text></view>
+        <view class="info-row" wx:if="{{item.loading_started_at}}"><text>开始装车 {{item.loading_started_text}}</text></view>
+      </view>
+    </view>
+    <view class="tip" wx:if="{{item.status === 'queued' || item.status === 'noshow'}}">车辆尚未到达砖厂</view>
+    <button class="btn-primary" wx:if="{{item.status === 'arrived'}}" bindtap="startLoading" data-id="{{item.id}}">开始装车</button>
+    <button class="btn-done" wx:if="{{item.status === 'loading'}}" bindtap="complete" data-id="{{item.id}}">装车结束</button>
   </view>
   <view wx:if="{{!tasks.length}}" class="empty">暂无装车任务</view>
 </view>

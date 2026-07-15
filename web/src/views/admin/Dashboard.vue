@@ -1,6 +1,6 @@
 <template>
   <div>
-    <h2 style="margin-bottom:1rem">仪表盘</h2>
+    <h2 style="margin-bottom:1rem">订单概览</h2>
     <el-row :gutter="16">
       <el-col :span="6" v-for="item in cards" :key="item.label">
         <div class="stat-card">
@@ -33,7 +33,7 @@
       />
     </div>
 
-    <el-table :data="tableData" stripe v-loading="statsLoading">
+    <el-table :data="tableData" stripe>
       <el-table-column prop="date" label="日期" />
       <el-table-column prop="orders" label="下单数" />
       <el-table-column prop="completed" label="完成数" />
@@ -52,7 +52,6 @@ import api, { fenToYuan } from '../../api'
 const stats = ref({})
 const daily = ref([])
 const totalRow = ref(null)
-const statsLoading = ref(false)
 const mode = ref('7d')
 const pickDay = ref(new Date())
 const pickMonth = ref(new Date())
@@ -111,16 +110,12 @@ function onModeChange() {
   loadStats()
 }
 
+// 数据到达后直接替换，不显示加载动画，避免页面闪烁
 async function loadStats() {
-  statsLoading.value = true
-  try {
-    const { start, end } = currentRange()
-    const data = await api.get('/admin/stats/range', { params: { start, end } })
-    daily.value = data.list || []
-    totalRow.value = data.total || null
-  } finally {
-    statsLoading.value = false
-  }
+  const { start, end } = currentRange()
+  const data = await api.get('/admin/stats/range', { params: { start, end } })
+  daily.value = data.list || []
+  totalRow.value = data.total || null
 }
 
 async function loadDashboard() {

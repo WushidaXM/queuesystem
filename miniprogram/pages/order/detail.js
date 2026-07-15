@@ -32,6 +32,8 @@ Page({
           est_loading_text: api.formatTime(order.est_loading_at),
           suggest_depart_text: api.formatTime(order.suggest_depart_at),
           arrived_text: api.formatTime(order.arrived_at),
+          loading_started_text: api.formatTime(order.loading_started_at),
+          completed_text: api.formatTime(order.completed_at),
           in_queue: inQueue,
         },
         imgUrl,

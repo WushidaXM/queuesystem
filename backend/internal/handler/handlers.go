@@ -85,6 +85,7 @@ func (h *Handlers) Register(r *gin.Engine) {
 			mp.GET("/orders", h.MyOrders)
 			mp.GET("/orders/:id", h.GetOrder)
 			mp.POST("/orders/:id/arrive", h.Arrive)
+			mp.POST("/orders/:id/start-loading", h.StartLoading)
 			mp.POST("/orders/:id/complete", h.CompleteOrder)
 			mp.POST("/orders/:id/cancel", h.CancelOrder)
 			mp.GET("/worker/tasks", h.WorkerTasks)
@@ -110,6 +111,9 @@ func (h *Handlers) Register(r *gin.Engine) {
 			admin.PUT("/orders/:id", h.AdminUpdateOrder)
 			admin.POST("/orders/:id/assign", h.AssignWorkers)
 			admin.POST("/orders/:id/cancel", h.AdminCancelOrder)
+			admin.GET("/admins", h.ListAdmins)
+			admin.POST("/admins", h.CreateAdmin)
+			admin.DELETE("/admins/:id", h.DeleteAdmin)
 			admin.GET("/config", h.GetConfig)
 			admin.PUT("/config", h.UpdateConfig)
 		}
@@ -420,9 +424,23 @@ func (h *Handlers) CancelOrder(c *gin.Context) {
 	response.OK(c, gin.H{"ok": true})
 }
 
+// StartLoading 开始装车（工人或驾驶员触发 arrived -> loading）
+func (h *Handlers) StartLoading(c *gin.Context) {
+	claims := middleware.GetClaims(c)
+	id, _ := strconv.ParseUint(c.Param("id"), 10, 64)
+	isWorker := claims.Role == "worker"
+	order, err := h.order.StartLoading(claims.UserID, uint(id), isWorker, false)
+	if err != nil {
+		response.Fail(c, 400, err.Error())
+		return
+	}
+	h.BroadcastQueue()
+	response.OK(c, h.order.ToCard(order))
+}
+
 func (h *Handlers) WorkerTasks(c *gin.Context) {
 	claims := middleware.GetClaims(c)
-	orders, err := h.order.WorkerTasks(claims.UserID)
+	orders, err := h.order.WorkerTasks(claims.UserID, c.Query("scope"))
 	if err != nil {
 		response.ServerError(c, err.Error())
 		return
@@ -675,6 +693,11 @@ func (h *Handlers) GetConfig(c *gin.Context) {
 }
 
 func (h *Handlers) UpdateConfig(c *gin.Context) {
+	claims := middleware.GetClaims(c)
+	if claims.Role != model.AdminRoleSuper {
+		response.Forbidden(c, "仅超级管理员可修改系统配置")
+		return
+	}
 	var req map[string]string
 	if err := c.ShouldBindJSON(&req); err != nil {
 		response.BadRequest(c, "参数错误")
@@ -685,6 +708,52 @@ func (h *Handlers) UpdateConfig(c *gin.Context) {
 			response.Fail(c, 400, err.Error())
 			return
 		}
+	}
+	response.OK(c, gin.H{"ok": true})
+}
+
+func (h *Handlers) ListAdmins(c *gin.Context) {
+	admins, err := h.auth.ListAdmins()
+	if err != nil {
+		response.ServerError(c, err.Error())
+		return
+	}
+	response.OK(c, gin.H{"list": admins})
+}
+
+func (h *Handlers) CreateAdmin(c *gin.Context) {
+	claims := middleware.GetClaims(c)
+	if claims.Role != model.AdminRoleSuper {
+		response.Forbidden(c, "仅超级管理员可创建管理员账号")
+		return
+	}
+	var req struct {
+		Username string `json:"username" binding:"required"`
+		Password string `json:"password" binding:"required"`
+		Name     string `json:"name"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "参数错误")
+		return
+	}
+	admin, err := h.auth.CreateAdmin(req.Username, req.Password, req.Name)
+	if err != nil {
+		response.Fail(c, 400, err.Error())
+		return
+	}
+	response.OK(c, admin)
+}
+
+func (h *Handlers) DeleteAdmin(c *gin.Context) {
+	claims := middleware.GetClaims(c)
+	if claims.Role != model.AdminRoleSuper {
+		response.Forbidden(c, "仅超级管理员可删除管理员账号")
+		return
+	}
+	id, _ := strconv.ParseUint(c.Param("id"), 10, 64)
+	if err := h.auth.DeleteAdmin(uint(id)); err != nil {
+		response.Fail(c, 400, err.Error())
+		return
 	}
 	response.OK(c, gin.H{"ok": true})
 }

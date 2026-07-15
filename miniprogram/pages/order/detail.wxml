@@ -15,8 +15,11 @@
     <view class="info-line" wx:if="{{order.est_loading_at}}"><text class="info-label">预计装车</text><text class="info-value">{{order.est_loading_text}}</text></view>
     <view class="info-line" wx:if="{{order.suggest_depart_at}}"><text class="info-label">建议出发</text><text class="info-value">{{order.suggest_depart_text}}</text></view>
     <view class="info-line" wx:if="{{order.arrived_at}}"><text class="info-label">到达时间</text><text class="info-value">{{order.arrived_text}}</text></view>
+    <view class="info-line" wx:if="{{order.loading_started_at}}"><text class="info-label">开始装车</text><text class="info-value">{{order.loading_started_text}}</text></view>
+    <view class="info-line" wx:if="{{order.completed_at}}"><text class="info-label">完成时间</text><text class="info-value">{{order.completed_text}}</text></view>
   </view>
   <button class="btn-primary" wx:if="{{canArrive}}" bindtap="arrive">已到达砖厂</button>
-  <button class="btn-primary" wx:if="{{canComplete}}" bindtap="complete">装车完成</button>
+  <view class="waiting-tip" wx:if="{{order.status === 'arrived'}}">已到达，等待工人开始装车…</view>
+  <button class="btn-primary" wx:if="{{canComplete}}" bindtap="complete">确认装车完成</button>
   <button wx:if="{{canCancel}}" bindtap="cancel">取消订单</button>
 </view>

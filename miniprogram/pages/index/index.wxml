@@ -4,41 +4,75 @@
     <view class="sub">线上排队 · 精准到厂</view>
   </view>
 
-  <view class="card" wx:if="{{user}}">
-    <view class="label">欢迎，{{user.name || '驾驶员'}}</view>
-    <view class="value">余额 ¥{{balanceYuan}}</view>
-    <view class="role" wx:if="{{user.role === 'worker'}}">工人身份 · <text bindtap="goWorker">查看装车任务</text></view>
+  <view class="actions" wx:if="{{!isWorker}}">
+    <button class="btn-primary" bindtap="goCreate">立即排队下单</button>
   </view>
 
-  <view class="actions">
-    <button class="btn-primary" bindtap="goCreate" wx:if="{{user.role !== 'worker'}}">立即排队下单</button>
-    <button bindtap="refresh">刷新队列</button>
-  </view>
-
-  <!-- 我的装车中订单（仅自己可见，置于排队卡片上方） -->
-  <view class="card mine-loading" wx:for="{{mineLoading}}" wx:key="id">
-    <view class="mine-header">
-      <text class="order-no">{{item.order_no}}</text>
-      <text class="status loading">装车中</text>
+  <!-- 驾驶员：未完成订单卡片 -->
+  <block wx:if="{{!isWorker}}">
+    <view class="card order-card" wx:for="{{myOrders}}" wx:key="id">
+      <view class="oc-header" bindtap="goDetail" data-id="{{item.id}}">
+        <text class="order-no">{{item.order_no}}</text>
+        <text class="status st-{{item.status}}">{{item.status_text}}</text>
+      </view>
+      <view class="oc-body">
+        <image wx:if="{{item.vehicle_image_url}}" src="{{item.vehicle_image_url}}" class="oc-thumb" mode="aspectFill" bindtap="goDetail" data-id="{{item.id}}" />
+        <view class="oc-info">
+          <view class="info-line"><text class="info-label">车牌号</text><text class="info-value">{{item.plate_no}}</text></view>
+          <view class="info-line"><text class="info-label">砖数</text><text class="info-value">{{item.brick_count}}</text></view>
+          <view class="info-line" wx:if="{{item.queue_position > 0}}"><text class="info-label">当前排位</text><text class="info-value">第{{item.queue_position}}名</text></view>
+          <view class="info-line" wx:if="{{item.status === 'queued' || item.status === 'noshow'}}"><text class="info-label">预计装车</text><text class="info-value">{{item.est_loading_text}}</text></view>
+          <view class="info-line" wx:if="{{item.arrived_at}}"><text class="info-label">到达时间</text><text class="info-value">{{item.arrived_text}}</text></view>
+          <view class="info-line" wx:if="{{item.loading_started_at}}"><text class="info-label">开始装车</text><text class="info-value">{{item.loading_started_text}}</text></view>
+        </view>
+      </view>
+      <button class="btn-arrive" wx:if="{{item.status === 'queued' || item.status === 'noshow'}}" bindtap="arrive" data-id="{{item.id}}">已到达砖厂</button>
+      <view class="waiting-tip" wx:if="{{item.status === 'arrived'}}">已到达，等待工人开始装车…</view>
+      <button class="btn-complete" wx:if="{{item.status === 'loading'}}" bindtap="completeLoading" data-id="{{item.id}}">确认装车完成</button>
     </view>
-    <image wx:if="{{item.vehicle_image_url}}" src="{{item.vehicle_image_url}}" class="thumb" mode="aspectFill" />
-    <view class="info-line"><text class="info-label">车牌号</text><text class="info-value">{{item.plate_no}}</text></view>
-    <view class="info-line"><text class="info-label">驾驶员</text><text class="info-value">{{item.driver_name}}</text></view>
-    <view class="info-line"><text class="info-label">砖数</text><text class="info-value">{{item.brick_count}}</text></view>
-    <button class="btn-complete" bindtap="completeLoading" data-id="{{item.id}}">装车完成</button>
-  </view>
+  </block>
 
-  <view class="card">
+  <!-- 工人：被派到的订单卡片 -->
+  <block wx:if="{{isWorker}}">
+    <view class="card order-card" wx:for="{{workerTasks}}" wx:key="id">
+      <view class="oc-header">
+        <text class="order-no">{{item.order_no}}</text>
+        <text class="status st-{{item.status}}">{{item.status_text}}</text>
+      </view>
+      <view class="oc-body">
+        <image wx:if="{{item.vehicle_image_url}}" src="{{item.vehicle_image_url}}" class="oc-thumb" mode="aspectFill" />
+        <view class="oc-info">
+          <view class="info-line"><text class="info-label">车牌号</text><text class="info-value">{{item.plate_no}}</text></view>
+          <view class="info-line"><text class="info-label">驾驶员</text><text class="info-value">{{item.driver_name}}</text></view>
+          <view class="info-line"><text class="info-label">砖数</text><text class="info-value">{{item.brick_count}}</text></view>
+          <view class="info-line" wx:if="{{item.arrived_at}}"><text class="info-label">到达时间</text><text class="info-value">{{item.arrived_text}}</text></view>
+          <view class="info-line" wx:if="{{item.loading_started_at}}"><text class="info-label">开始装车</text><text class="info-value">{{item.loading_started_text}}</text></view>
+        </view>
+      </view>
+      <view class="waiting-tip" wx:if="{{item.status === 'queued' || item.status === 'noshow'}}">车辆尚未到达砖厂</view>
+      <button class="btn-arrive" wx:if="{{item.status === 'arrived'}}" bindtap="startLoading" data-id="{{item.id}}">开始装车</button>
+      <button class="btn-complete" wx:if="{{item.status === 'loading'}}" bindtap="completeLoading" data-id="{{item.id}}">装车结束</button>
+    </view>
+    <view class="card empty" wx:if="{{!workerTasks.length}}">暂无派单</view>
+  </block>
+
+  <!-- 驾驶员：排队队列 -->
+  <view class="card" wx:if="{{!isWorker}}">
     <view class="section-title">当前排队 {{queued.length}} 车</view>
-    <view class="queue-item" wx:for="{{loading}}" wx:key="id">
-      <text class="seq">排在0车</text>
-      <text>砖数 {{item.brick_count}}</text>
-      <text class="wait">装车中</text>
+    <view class="queue-head">
+      <text class="q-col">排位</text>
+      <text class="q-col">砖数</text>
+      <text class="q-col q-col-wide">时间</text>
     </view>
-    <view class="queue-item" wx:for="{{queued}}" wx:key="id">
-      <text class="seq">第{{item.queue_position}}名</text>
-      <text>砖数 {{item.brick_count}}</text>
-      <text class="wait">约{{item.wait_text}}</text>
+    <view class="queue-item {{item.is_mine ? 'mine' : ''}}" wx:for="{{loading}}" wx:key="id">
+      <text class="q-col seq">装车中</text>
+      <text class="q-col">{{item.brick_count}}</text>
+      <text class="q-col q-col-wide">开始 {{item.loading_started_text}}</text>
+    </view>
+    <view class="queue-item {{item.is_mine ? 'mine' : ''}}" wx:for="{{queued}}" wx:key="id">
+      <text class="q-col seq">第{{item.queue_position}}名</text>
+      <text class="q-col">{{item.brick_count}}</text>
+      <text class="q-col q-col-wide">预计 {{item.est_loading_text}}</text>
     </view>
     <view wx:if="{{!queued.length && !loading.length}}" class="empty">暂无排队</view>
   </view>
