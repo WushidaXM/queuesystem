@@ -1,6 +1,29 @@
 <template>
   <div>
     <h2 style="margin-bottom:1rem">系统配置</h2>
+
+    <!-- 服务器状态（每天 06:00 自动检查） -->
+    <div class="server-status" v-if="storage">
+      <div class="ss-item">
+        <div class="ss-label">存储占用</div>
+        <div class="ss-value" :class="storageClass">{{ storage.storage_usage_percent }}%</div>
+      </div>
+      <div class="ss-item">
+        <div class="ss-label">内存占用</div>
+        <div class="ss-value">{{ storage.memory_usage_percent }}%</div>
+      </div>
+      <div class="ss-item">
+        <div class="ss-label">服务器健康状态</div>
+        <div class="ss-value">
+          <el-tag :type="storage.healthy ? 'success' : 'danger'">{{ storage.healthy ? '健康' : '存储告警' }}</el-tag>
+        </div>
+      </div>
+      <div class="ss-item">
+        <div class="ss-label">上次检查时间</div>
+        <div class="ss-value ss-time">{{ checkedAtText }}</div>
+      </div>
+    </div>
+
     <el-form label-width="220px" v-loading="loading">
       <el-form-item v-for="item in fields" :key="item.key" :label="item.label">
         <el-switch v-if="item.type === 'bool'" v-model="form[item.key]" />
@@ -30,7 +53,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import api from '../../api'
 import { verifyAdminPassword } from '../../verify'
@@ -38,6 +61,18 @@ import { verifyAdminPassword } from '../../verify'
 const loading = ref(false)
 const form = ref({})
 const restPeriods = ref([])
+const storage = ref(null)
+
+const storageClass = computed(() => {
+  const v = storage.value?.storage_usage_percent ?? 0
+  if (v >= 90) return 'danger'
+  if (v >= 80) return 'warn'
+  return ''
+})
+const checkedAtText = computed(() => {
+  const t = storage.value?.checked_at
+  return t ? new Date(t).toLocaleString('zh-CN') : '-'
+})
 
 const fields = [
   { key: 'brick_qty_multiple', label: '砖块数量倍数', hint: '下单数量须为该值的倍数' },
@@ -55,6 +90,7 @@ const fields = [
 
 onMounted(async () => {
   loading.value = true
+  api.get('/admin/storage').then((st) => { storage.value = st }).catch(() => {})
   try {
     const data = await api.get('/admin/config')
     form.value = { ...data }
@@ -87,6 +123,12 @@ async function save() {
 </script>
 
 <style scoped>
+.server-status { display: flex; gap: 2rem; background: #ffffff; border: 1px solid #e5e7eb; border-radius: 8px; padding: 1rem 1.5rem; margin-bottom: 1.5rem; flex-wrap: wrap; }
+.ss-label { color: #6b7280; font-size: 0.8rem; margin-bottom: 0.25rem; }
+.ss-value { font-size: 1.4rem; font-weight: 700; color: #1f2937; }
+.ss-value.warn { color: #d97706; }
+.ss-value.danger { color: #dc2626; }
+.ss-time { font-size: 0.9rem; font-weight: 400; line-height: 2; }
 .hint { margin-left: 12px; color: #6b7280; font-size: 12px; }
 .rest-list { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
 .rest-row { display: flex; align-items: center; gap: 8px; }

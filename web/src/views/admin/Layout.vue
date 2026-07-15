@@ -21,8 +21,10 @@
 </template>
 
 <script setup>
-import { computed } from 'vue'
+import { computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { ElNotification } from 'element-plus'
+import api from '../../api'
 
 const route = useRoute()
 const router = useRouter()
@@ -33,6 +35,26 @@ function logout() {
   localStorage.removeItem('admin_role')
   router.push('/admin/login')
 }
+
+// 存储占用告警：≥90% 每周一次，≥95% 每3天一次，≥98% 每天一次（后端按上次提醒时间节流）
+async function checkStorageAlert() {
+  try {
+    const st = await api.get('/admin/storage')
+    if (st.need_alert) {
+      ElNotification({
+        title: '服务器存储告警',
+        message: `服务器存储占用已达 ${st.storage_usage_percent}%，请及时清理磁盘空间`,
+        type: 'warning',
+        duration: 0,
+      })
+      await api.post('/admin/storage/ack')
+    }
+  } catch (e) {
+    // 忽略告警查询失败
+  }
+}
+
+onMounted(checkStorageAlert)
 </script>
 
 <style scoped>

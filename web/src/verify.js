@@ -46,6 +46,7 @@ export const ledgerTypeTextMap = {
   order_payment: '下单扣款',
   noshow_deduct: '爽约扣款',
   deposit_refund: '保证金退回',
+  brick_refund: '砖款退回',
   admin_adjust: '后台调整',
   withdraw_wx: '提现到零钱',
 }

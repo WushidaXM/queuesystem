@@ -10,7 +10,7 @@
         <view class="info-line"><text class="info-label">车牌号</text><text class="info-value">{{item.plate_no}}</text></view>
         <view class="info-line"><text class="info-label">驾驶员</text><text class="info-value">{{item.driver_name}}</text></view>
         <view class="info-line"><text class="info-label">砖数</text><text class="info-value">{{item.brick_count}}</text></view>
-        <view class="info-line" wx:if="{{item.in_queue}}"><text class="info-label">排位</text><text class="info-value">第{{item.queue_position}}名</text></view>
+        <view class="info-line" wx:if="{{item.queue_position > 0}}"><text class="info-label">排位</text><text class="info-value">第{{item.queue_position}}名</text></view>
         <view class="info-line" wx:if="{{item.in_queue}}"><text class="info-label">预计等待</text><text class="info-value">{{item.wait_text}}</text></view>
         <view class="info-line" wx:if="{{item.in_queue && item.est_loading_at}}"><text class="info-label">预计装车</text><text class="info-value">{{item.est_loading_text}}</text></view>
         <view class="info-line" wx:if="{{item.loading_started_at}}"><text class="info-label">开始装车</text><text class="info-value">{{item.loading_started_text}}</text></view>

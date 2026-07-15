@@ -50,6 +50,7 @@ const (
 	LedgerOrderPayment  LedgerType = "order_payment"
 	LedgerNoshowDeduct  LedgerType = "noshow_deduct"
 	LedgerDepositRefund LedgerType = "deposit_refund"
+	LedgerBrickRefund   LedgerType = "brick_refund"
 	LedgerAdminAdjust   LedgerType = "admin_adjust"
 	LedgerWithdrawWX    LedgerType = "withdraw_wx"
 )
@@ -189,4 +190,10 @@ const (
 	ConfigNoshowCheckIntervalSec = "noshow_check_interval_sec"
 	ConfigRestPeriods            = "rest_periods" // JSON: [{"start":"12:00","end":"13:30"}]，支持跨天如 22:00-06:00
 	ConfigSecsPer100Bricks       = "secs_per_100_bricks" // 100片砖装车平均耗时（秒），每日按近7天数据自动更新
+
+	// 服务器存储监控（每天 06:00 检查一次）
+	ConfigStorageUsagePercent = "storage_usage_percent"
+	ConfigMemoryUsagePercent  = "memory_usage_percent"
+	ConfigStorageCheckedAt    = "storage_checked_at"
+	ConfigStorageLastAlertAt  = "storage_last_alert_at"
 )

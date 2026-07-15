@@ -39,7 +39,8 @@ Page({
         imgUrl,
         canArrive: inQueue,
         canComplete: order.status === 'loading',
-        canCancel: order.status === 'queued',
+        // 装车中/已完成订单不可自行取消（装车中仅后台可取消）
+        canCancel: inQueue || order.status === 'arrived',
       })
     } catch (e) {
       wx.showToast({ title: e.message, icon: 'none' })

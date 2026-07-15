@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math"
 	"regexp"
+	"sort"
 	"strings"
 	"time"
 
@@ -282,7 +283,8 @@ func (s *OrderService) ListAll(status, keyword string, page, size int) ([]model.
 func (s *OrderService) QueueBoard() ([]model.Order, []model.Order, error) {
 	var queued []model.Order
 	var loading []model.Order
-	err := s.db.Where("status IN ?", []model.OrderStatus{model.OrderQueued, model.OrderNoshow}).
+	// 已到达在装车开始前仍算在排队中显示
+	err := s.db.Where("status IN ?", []model.OrderStatus{model.OrderQueued, model.OrderNoshow, model.OrderArrived}).
 		Order("queue_seq asc").Find(&queued).Error
 	if err != nil {
 		return nil, nil, err
@@ -304,6 +306,20 @@ func (s *OrderService) positionInQueue(orderID uint) (int, error) {
 		order.QueueSeq,
 	).Count(&ahead)
 	return int(ahead), nil
+}
+
+// displayPosition 展示排名：装车开始前（排队/爽约/已到达）都按原排名接着排，装车后才为 0
+func (s *OrderService) displayPosition(o *model.Order) int {
+	if o.Status != model.OrderQueued && o.Status != model.OrderNoshow && o.Status != model.OrderArrived {
+		return 0
+	}
+	var ahead int64
+	s.db.Model(&model.Order{}).Where(
+		"status IN ? AND queue_seq < ?",
+		[]model.OrderStatus{model.OrderQueued, model.OrderNoshow, model.OrderArrived},
+		o.QueueSeq,
+	).Count(&ahead)
+	return int(ahead) + 1
 }
 
 // secsPer100Bricks 100片砖装车平均耗时（秒）
@@ -359,14 +375,10 @@ func (s *OrderService) RefreshETA(orderID uint) error {
 			workingWait += est
 		}
 	}
-	var arrivedOrders []model.Order
-	s.db.Where("status = ?", model.OrderArrived).Find(&arrivedOrders)
-	for _, ao := range arrivedOrders {
-		workingWait += s.EstLoadingMinutesFor(ao.BrickCount)
-	}
+	// 已到达/排队/爽约中排在自己前面的订单，逐单累加整单耗时
 	var aheadOrders []model.Order
 	s.db.Where("status IN ? AND queue_seq < ?",
-		[]model.OrderStatus{model.OrderQueued, model.OrderNoshow}, order.QueueSeq).Find(&aheadOrders)
+		[]model.OrderStatus{model.OrderQueued, model.OrderNoshow, model.OrderArrived}, order.QueueSeq).Find(&aheadOrders)
 	for _, q := range aheadOrders {
 		workingWait += s.EstLoadingMinutesFor(q.BrickCount)
 	}
@@ -376,6 +388,10 @@ func (s *OrderService) RefreshETA(orderID uint) error {
 	estTurn := s.addWorkingMinutes(now, workingWait)
 	estWait := int(math.Round(estTurn.Sub(now).Minutes()))
 	suggest := estTurn.Add(-time.Duration(order.TravelMinutes) * time.Minute)
+	// 建议出发时间不能早于当前时间
+	if suggest.Before(now) {
+		suggest = now
+	}
 
 	return s.db.Model(order).Updates(map[string]interface{}{
 		"est_wait_minutes":    estWait,
@@ -429,28 +445,70 @@ func (s *OrderService) MarkArrived(userID, orderID uint) (*model.Order, error) {
 	if err := s.db.Model(order).Updates(updates).Error; err != nil {
 		return nil, err
 	}
-	order, _ = s.GetByID(orderID)
-	// 到达后仅自动派工，状态保持"已到达"，由工人点击"开始装车"后才进入装车中
-	if err := s.autoAssignWorkers(order); err != nil {
-		return nil, err
-	}
+	// 到达后自动派工并对所有已到达订单按排名顺延重排，状态保持"已到达"
+	s.ReassignArrivedWorkers()
 	s.notify()
 	return s.GetByID(orderID)
 }
 
-func (s *OrderService) autoAssignWorkers(order *model.Order) error {
-	var existing int64
-	s.db.Model(&model.OrderWorker{}).Where("order_id = ?", order.ID).Count(&existing)
-	if existing > 0 {
-		return nil
+// ReassignArrivedWorkers 对所有"已到达、未开始装车"的订单按排名重新派工：
+// 工人按可用时间排序（空闲的最优先；都忙时按当前装车订单预计最早结束排序），
+// 排名靠前的车优先拿到最早可用的工人，后面的车顺延分配。
+func (s *OrderService) ReassignArrivedWorkers() {
+	var arrived []model.Order
+	s.db.Where("status = ?", model.OrderArrived).Order("queue_seq asc").Find(&arrived)
+	if len(arrived) == 0 {
+		return
 	}
-	cnt := s.config.GetInt(model.ConfigWorkersPerOrder, 2)
 	var workers []model.User
-	s.db.Where("role = ? AND status = ?", model.RoleWorker, model.UserStatusActive).Limit(cnt).Find(&workers)
-	for _, w := range workers {
-		_ = s.db.Create(&model.OrderWorker{OrderID: order.ID, WorkerUserID: w.ID, AssignedAt: time.Now()})
+	s.db.Where("role = ? AND status = ?", model.RoleWorker, model.UserStatusActive).Find(&workers)
+	if len(workers) == 0 {
+		return
 	}
-	return nil
+
+	// 计算每个工人的可用时间：空闲=零值时间；装车中=其订单预计结束时间（多单取最晚）
+	type workerAvail struct {
+		id    uint
+		avail time.Time
+	}
+	avails := make([]workerAvail, 0, len(workers))
+	for _, w := range workers {
+		var busyIDs []uint
+		s.db.Model(&model.OrderWorker{}).Where("worker_user_id = ?", w.ID).Pluck("order_id", &busyIDs)
+		avail := time.Time{}
+		if len(busyIDs) > 0 {
+			var loadingOrders []model.Order
+			s.db.Where("id IN ? AND status = ?", busyIDs, model.OrderLoading).Find(&loadingOrders)
+			for _, lo := range loadingOrders {
+				end := time.Now()
+				if lo.LoadingStartedAt != nil {
+					end = lo.LoadingStartedAt.Add(time.Duration(s.EstLoadingMinutesFor(lo.BrickCount)) * time.Minute)
+				}
+				if end.After(avail) {
+					avail = end
+				}
+			}
+		}
+		avails = append(avails, workerAvail{id: w.ID, avail: avail})
+	}
+	sort.SliceStable(avails, func(i, j int) bool { return avails[i].avail.Before(avails[j].avail) })
+
+	per := s.config.GetInt(model.ConfigWorkersPerOrder, 2)
+	if per < 1 {
+		per = 1
+	}
+	idx := 0
+	for i := range arrived {
+		ids := make([]uint, 0, per)
+		for k := 0; k < per; k++ {
+			ids = append(ids, avails[idx%len(avails)].id)
+			idx++
+		}
+		s.db.Where("order_id = ?", arrived[i].ID).Delete(&model.OrderWorker{})
+		for _, wid := range ids {
+			_ = s.db.Create(&model.OrderWorker{OrderID: arrived[i].ID, WorkerUserID: wid, AssignedAt: time.Now()})
+		}
+	}
 }
 
 // StartLoading 开始装车：仅已到达状态可开始；被派工人（或订单驾驶员/管理员）可操作
@@ -483,6 +541,8 @@ func (s *OrderService) StartLoading(userID, orderID uint, isWorker, byAdmin bool
 	}).Error; err != nil {
 		return nil, err
 	}
+	// 该单工人转为忙碌，其余已到达订单按可用工人顺延重排
+	s.ReassignArrivedWorkers()
 	_ = s.RefreshAllETA()
 	s.notify()
 	return s.GetByID(orderID)
@@ -533,7 +593,9 @@ func (s *OrderService) CompleteLoading(userID uint, orderID uint, isWorker bool)
 		return nil, err
 	}
 	// 统一结算：退回保证金并扣除累计爽约款
-	s.settleOrderFunds(order, "装车完成")
+	s.settleOrderFunds(order, "装车完成", false)
+	// 工人空闲下来，对已到达订单重新按排名分配工人
+	s.ReassignArrivedWorkers()
 	_ = s.setTurnForNext()
 	_ = s.RefreshAllETA()
 	s.notify()
@@ -565,9 +627,11 @@ func (s *OrderService) Cancel(orderID uint, reason string, byAdmin bool) error {
 	if order.Status == model.OrderCompleted || order.Status == model.OrderCancelled {
 		return errors.New("订单已结束")
 	}
-	if !byAdmin && order.Status != model.OrderQueued {
-		return errors.New("仅排队中订单可取消")
+	// 装车中订单仅后台可取消（需管理员密码，前端已验证）
+	if order.Status == model.OrderLoading && !byAdmin {
+		return errors.New("装车中订单仅后台可取消")
 	}
+	prevStatus := order.Status
 	// 若仍处于爽约状态，先把截止当前的爽约时长累计进去
 	if order.Status == model.OrderNoshow {
 		now := time.Now()
@@ -591,14 +655,18 @@ func (s *OrderService) Cancel(orderID uint, reason string, byAdmin bool) error {
 	}).Error; err != nil {
 		return err
 	}
-	// 统一结算：退回保证金并结算累计爽约扣款
-	s.settleOrderFunds(order, "订单取消")
+	// 统一结算：退回保证金并结算累计爽约扣款；非装车中取消时同时退回砖款
+	refundBrick := prevStatus != model.OrderLoading
+	s.settleOrderFunds(order, "订单取消", refundBrick)
+	// 取消后（装车中被取消则工人空闲、已到达被取消则队列变化）重新分配工人
+	s.ReassignArrivedWorkers()
 	s.notify()
 	return nil
 }
 
-// settleOrderFunds 订单结束时统一结算：全额退回剩余保证金，再按累计爽约分钟数记一笔扣款
-func (s *OrderService) settleOrderFunds(order *model.Order, scene string) {
+// settleOrderFunds 订单结束时统一结算：全额退回剩余保证金，再按累计爽约分钟数记一笔扣款；
+// refundBrick 为 true 时同时退回已支付的砖款
+func (s *OrderService) settleOrderFunds(order *model.Order, scene string, refundBrick bool) {
 	deposit := order.DepositRemaining
 	deduct := int64(0)
 	if order.NoshowMinutes > 0 {
@@ -610,6 +678,9 @@ func (s *OrderService) settleOrderFunds(order *model.Order, scene string) {
 	}
 	if deposit > 0 {
 		_ = s.wallet.Refund(order.UserID, deposit, order.ID, model.LedgerDepositRefund, scene+"退回保证金")
+	}
+	if refundBrick && order.BrickAmount > 0 {
+		_ = s.wallet.Refund(order.UserID, order.BrickAmount, order.ID, model.LedgerBrickRefund, scene+"退回砖款")
 	}
 	if deduct > 0 {
 		_ = s.wallet.Deduct(order.UserID, deduct, order.ID, model.LedgerNoshowDeduct,
@@ -739,12 +810,8 @@ func (s *OrderService) CompleteLoadingWithNoshow(userID, orderID uint, isWorker 
 }
 
 func (s *OrderService) ToCard(o *model.Order) map[string]interface{} {
-	// 排位规则：进入装车即为 0（完成后停留为 0）；排队/爽约中为实际名次
-	pos := 0
-	if o.Status == model.OrderQueued || o.Status == model.OrderNoshow {
-		ahead, _ := s.positionInQueue(o.ID)
-		pos = ahead + 1
-	}
+	// 排位规则：装车开始前（排队/爽约/已到达）保留原排名，开始装车后为 0
+	pos := s.displayPosition(o)
 	return map[string]interface{}{
 		"id":                  o.ID,
 		"order_no":            o.OrderNo,

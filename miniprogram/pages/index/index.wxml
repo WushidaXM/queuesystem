@@ -72,7 +72,7 @@
     <view class="queue-item {{item.is_mine ? 'mine' : ''}}" wx:for="{{queued}}" wx:key="id">
       <text class="q-col seq">第{{item.queue_position}}名</text>
       <text class="q-col">{{item.brick_count}}</text>
-      <text class="q-col q-col-wide">预计 {{item.est_loading_text}}</text>
+      <text class="q-col q-col-wide">{{item.status === 'arrived' ? '已到达，等待装车' : '预计 ' + item.est_loading_text}}</text>
     </view>
     <view wx:if="{{!queued.length && !loading.length}}" class="empty">暂无排队</view>
   </view>

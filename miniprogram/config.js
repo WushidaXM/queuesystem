@@ -1,9 +1,7 @@
 // 小程序对接配置
-// Docker 部署后 API 经 Nginx 暴露在 80 端口
-//
-// 微信开发者工具「模拟器」：可用 127.0.0.1 / localhost（与本机 Docker 通信）
-// 手机「真机预览/真机调试」：不能用 127.0.0.1，须改成本机局域网 IP（ipconfig 查看）
+// 生产环境：已部署到云服务器，走 HTTPS 域名（真机可直接使用）
+// 本地调试：可改回 http://127.0.0.1/api（微信开发者工具模拟器 + 本机 Docker）
 module.exports = {
-  apiBase: 'http://127.0.0.1/api',
+  apiBase: 'https://xingmengai.top/api',
   devMode: true,
 }

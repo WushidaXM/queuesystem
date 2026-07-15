@@ -38,12 +38,13 @@ func main() {
 	orderSvc := service.NewOrderService(gdb, configSvc, walletSvc)
 	statsSvc := service.NewStatsService(gdb)
 	uploadSvc := service.NewUploadService(cfg.UploadDir)
+	storageSvc := service.NewStorageService(configSvc, cfg.UploadDir)
 	hub := handler.NewHub()
 
-	h := handler.NewHandlers(cfg, authSvc, walletSvc, orderSvc, configSvc, statsSvc, uploadSvc, hub)
+	h := handler.NewHandlers(cfg, authSvc, walletSvc, orderSvc, configSvc, statsSvc, uploadSvc, storageSvc, hub)
 	orderSvc.SetOnChange(func() { h.BroadcastQueue() })
 
-	scheduler := job.NewScheduler(orderSvc, configSvc)
+	scheduler := job.NewScheduler(orderSvc, configSvc, storageSvc)
 	scheduler.Start()
 
 	if !cfg.DevMode {

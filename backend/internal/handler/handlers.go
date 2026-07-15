@@ -43,6 +43,7 @@ type Handlers struct {
 	configSvc *service.ConfigService
 	stats     *service.StatsService
 	upload    *service.UploadService
+	storage   *service.StorageService
 	hub       *Hub
 }
 
@@ -54,9 +55,10 @@ func NewHandlers(
 	configSvc *service.ConfigService,
 	stats *service.StatsService,
 	upload *service.UploadService,
+	storage *service.StorageService,
 	hub *Hub,
 ) *Handlers {
-	return &Handlers{cfg: cfg, auth: auth, wallet: wallet, order: order, configSvc: configSvc, stats: stats, upload: upload, hub: hub}
+	return &Handlers{cfg: cfg, auth: auth, wallet: wallet, order: order, configSvc: configSvc, stats: stats, upload: upload, storage: storage, hub: hub}
 }
 
 func (h *Handlers) Register(r *gin.Engine) {
@@ -116,6 +118,8 @@ func (h *Handlers) Register(r *gin.Engine) {
 			admin.DELETE("/admins/:id", h.DeleteAdmin)
 			admin.GET("/config", h.GetConfig)
 			admin.PUT("/config", h.UpdateConfig)
+			admin.GET("/storage", h.StorageStatus)
+			admin.POST("/storage/ack", h.StorageAck)
 		}
 
 		screen := api.Group("/screen", middleware.Auth(h.cfg, "screen"))
@@ -709,6 +713,17 @@ func (h *Handlers) UpdateConfig(c *gin.Context) {
 			return
 		}
 	}
+	response.OK(c, gin.H{"ok": true})
+}
+
+// StorageStatus 服务器存储/内存占用与告警状态
+func (h *Handlers) StorageStatus(c *gin.Context) {
+	response.OK(c, h.storage.Status())
+}
+
+// StorageAck 前端弹出告警后回执，记录提醒时间用于节流
+func (h *Handlers) StorageAck(c *gin.Context) {
+	h.storage.AckAlert()
 	response.OK(c, gin.H{"ok": true})
 }
 

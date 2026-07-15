@@ -9,14 +9,18 @@
         <h2>排队中 <span class="count">{{ queued.length }}</span></h2>
         <div class="cards">
           <article v-for="o in queued" :key="o.id" class="order-card">
-            <div class="card-top">
-              <span class="seq">#{{ o.queue_position }}</span>
-              <span class="status">{{ statusText(o.status) }}</span>
-            </div>
             <img v-if="o.vehicle_image" :src="imgUrl(o.vehicle_image)" class="vehicle-img" alt="" />
-            <div class="plate">{{ o.plate_no }}</div>
-            <div class="name">{{ o.driver_name }}</div>
-            <div class="meta">砖 {{ o.brick_count }} · 预计 {{ o.est_wait_minutes }} 分钟</div>
+            <div class="card-info">
+              <div class="card-top">
+                <span class="seq">#{{ o.queue_position }}</span>
+                <span class="status" :class="{ arrived: o.status === 'arrived' }">{{ statusText(o.status) }}</span>
+              </div>
+              <div class="plate">{{ o.plate_no }}</div>
+              <div class="name">{{ o.driver_name }}</div>
+              <div class="meta">装砖数量 {{ o.brick_count }}</div>
+              <div class="meta" v-if="o.status === 'arrived'">已到达等待装车</div>
+              <div class="meta" v-else>预计等待 {{ o.est_wait_minutes }} 分钟</div>
+            </div>
           </article>
           <div v-if="!queued.length" class="empty">暂无排队订单</div>
         </div>
@@ -25,14 +29,17 @@
         <h2>装车中 <span class="count">{{ loading.length }}</span></h2>
         <div class="cards">
           <article v-for="o in loading" :key="o.id" class="order-card active">
-            <div class="card-top">
-              <span class="seq">#{{ o.queue_seq }}</span>
-              <span class="status loading">装车中</span>
-            </div>
             <img v-if="o.vehicle_image" :src="imgUrl(o.vehicle_image)" class="vehicle-img" alt="" />
-            <div class="plate">{{ o.plate_no }}</div>
-            <div class="name">{{ o.driver_name }}</div>
-            <div class="meta">砖 {{ o.brick_count }}</div>
+            <div class="card-info">
+              <div class="card-top">
+                <span class="seq">#0</span>
+                <span class="status loading">装车中</span>
+              </div>
+              <div class="plate">{{ o.plate_no }}</div>
+              <div class="name">{{ o.driver_name }}</div>
+              <div class="meta">装砖数量 {{ o.brick_count }}</div>
+              <div class="meta">{{ formatHM(o.loading_started_at) }} 开始装车</div>
+            </div>
           </article>
           <div v-if="!loading.length" class="empty">暂无装车订单</div>
         </div>
@@ -58,8 +65,15 @@ function imgUrl(path) {
 }
 
 function statusText(s) {
-  const map = { queued: '排队中', noshow: '爽约等待' }
+  const map = { queued: '排队中', noshow: '爽约等待', arrived: '已到达' }
   return map[s] || s
+}
+
+// 只显示几点几分（不含月份、日期）
+function formatHM(t) {
+  if (!t) return '--:--'
+  const d = new Date(t)
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
 }
 
 async function fetchQueue() {
@@ -133,28 +147,37 @@ onUnmounted(() => {
   padding: 0.15rem 0.6rem;
   border-radius: 4px;
 }
+/* 排队中/装车中各自固定两列，卡片更大 */
 .cards {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-  gap: 1rem;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 1.25rem;
 }
+/* 左图右信息布局 */
 .order-card {
   background: #ffffff;
   border: 1px solid #e5e7eb;
   border-radius: 10px;
-  padding: 1rem;
+  padding: 0.75rem;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
   animation: fadeIn 0.4s ease;
+  display: flex;
+  gap: 1rem;
+  align-items: flex-start;
+  padding: 1rem;
 }
 .order-card.active { border-color: #e85d04; box-shadow: 0 0 16px rgba(232, 93, 4, 0.18); }
+.card-info { flex: 1; min-width: 0; }
 .card-top { display: flex; justify-content: space-between; margin-bottom: 0.5rem; }
 .seq { font-weight: 700; color: #e85d04; font-size: 1.25rem; }
 .status { font-size: 0.75rem; color: #6b7280; }
 .status.loading { color: #16a34a; }
-.vehicle-img { width: 100%; height: 100px; object-fit: cover; border-radius: 6px; margin: 0.5rem 0; background: #f3f4f6; }
-.plate { font-size: 1.25rem; font-weight: 700; color: #111827; }
-.name { color: #4b5563; margin: 0.25rem 0; }
-.meta { font-size: 0.8rem; color: #6b7280; }
+.status.arrived { color: #2563eb; }
+/* 3:4 竖版比例展示车辆照片（左侧） */
+.vehicle-img { width: 130px; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 8px; flex-shrink: 0; background: #f3f4f6; }
+.plate { font-size: 1.5rem; font-weight: 700; color: #111827; }
+.name { color: #4b5563; margin: 0.35rem 0; font-size: 1.1rem; }
+.meta { font-size: 1rem; color: #6b7280; margin-top: 0.25rem; }
 .empty { color: #9ca3af; padding: 2rem; text-align: center; grid-column: 1 / -1; }
 @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 </style>

@@ -1,0 +1,22 @@
+[Unit]
+Description=QueueSystem API (Go)
+After=network.target mysql.service
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/opt/queuesystem
+ExecStart=/opt/queuesystem/bin/server
+Restart=always
+RestartSec=3
+Environment=PORT=8080
+Environment=MYSQL_DSN=root:123456@tcp(127.0.0.1:3306)/queuesystem?charset=utf8mb4&parseTime=True&loc=Local
+Environment=JWT_SECRET=queuesystem-prod-secret-2026
+Environment=UPLOAD_DIR=/opt/queuesystem/uploads
+Environment=DEV_MODE=true
+Environment=MIGRATE_ON_START=true
+Environment=WX_APP_ID=wx30438763c724d951
+Environment=WX_APP_SECRET=920fa1ea016449b1dbf113fb693907ff
+
+[Install]
+WantedBy=multi-user.target

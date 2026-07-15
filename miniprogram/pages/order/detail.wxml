@@ -10,7 +10,7 @@
     <view class="info-line"><text class="info-label">电话</text><text class="info-value">{{order.phone}}</text></view>
     <view class="info-line"><text class="info-label">砖数</text><text class="info-value">{{order.brick_count}}</text></view>
     <view class="info-line"><text class="info-label">保证金</text><text class="info-value">¥{{order.deposit_yuan}}</text></view>
-    <view class="info-line"><text class="info-label">排位</text><text class="info-value">{{order.in_queue ? '第' + order.queue_position + '名' : '0（已进入装车）'}}</text></view>
+    <view class="info-line"><text class="info-label">排位</text><text class="info-value">{{order.queue_position > 0 ? '第' + order.queue_position + '名' : '0（已开始装车）'}}</text></view>
     <view class="info-line" wx:if="{{order.in_queue}}"><text class="info-label">预计等待</text><text class="info-value">{{order.wait_text}}</text></view>
     <view class="info-line" wx:if="{{order.est_loading_at}}"><text class="info-label">预计装车</text><text class="info-value">{{order.est_loading_text}}</text></view>
     <view class="info-line" wx:if="{{order.suggest_depart_at}}"><text class="info-label">建议出发</text><text class="info-value">{{order.suggest_depart_text}}</text></view>

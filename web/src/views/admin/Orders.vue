@@ -67,10 +67,30 @@
     </el-table>
     <el-pagination class="pager" v-model:current-page="page" :page-size="size" :total="total" @current-change="load" />
 
-    <el-dialog v-model="assignVisible" title="指派工人" width="400px">
-      <el-select v-model="selectedWorkers" multiple placeholder="选择工人" style="width:100%">
-        <el-option v-for="w in workers" :key="w.id" :label="`${w.name}（${w.phone}）`" :value="w.id" />
-      </el-select>
+    <el-dialog v-model="assignVisible" title="指派工人" width="600px">
+      <!-- 左：已选工人；右：待选工人（可滚动），点击添加/移除 -->
+      <div class="assign-panels">
+        <div class="panel">
+          <div class="panel-title">已选工人（{{ selectedList.length }}）</div>
+          <div class="panel-list">
+            <div v-for="w in selectedList" :key="w.id" class="worker-item" @click="removeWorker(w.id)">
+              <span class="w-name">{{ w.name || '未命名' }}<span class="w-phone">{{ w.phone }}</span></span>
+              <span class="op remove">移除</span>
+            </div>
+            <div v-if="!selectedList.length" class="panel-empty">暂未选择工人</div>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="panel-title">待选工人（{{ candidateList.length }}）</div>
+          <div class="panel-list">
+            <div v-for="w in candidateList" :key="w.id" class="worker-item" @click="addWorker(w.id)">
+              <span class="w-name">{{ w.name || '未命名' }}<span class="w-phone">{{ w.phone }}</span></span>
+              <span class="op add">添加</span>
+            </div>
+            <div v-if="!candidateList.length" class="panel-empty">无可选工人</div>
+          </div>
+        </div>
+      </div>
       <template #footer>
         <el-button @click="assignVisible = false">取消</el-button>
         <el-button type="primary" @click="confirmAssign">确认</el-button>
@@ -80,11 +100,11 @@
 </template>
 
 <script setup>
-import { ref, onMounted, onUnmounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import api, { formatTime } from '../../api'
-import { statusTextMap } from '../../verify'
+import { statusTextMap, verifyAdminPassword } from '../../verify'
 
 const router = useRouter()
 const list = ref([])
@@ -98,6 +118,17 @@ const currentOrder = ref(null)
 const workers = ref([])
 const selectedWorkers = ref([])
 let timer = null
+
+const selectedList = computed(() => workers.value.filter((w) => selectedWorkers.value.includes(w.id)))
+const candidateList = computed(() => workers.value.filter((w) => !selectedWorkers.value.includes(w.id)))
+
+function addWorker(id) {
+  if (!selectedWorkers.value.includes(id)) selectedWorkers.value = [...selectedWorkers.value, id]
+}
+
+function removeWorker(id) {
+  selectedWorkers.value = selectedWorkers.value.filter((x) => x !== id)
+}
 
 // 数据到达后直接替换，不显示加载动画
 async function load() {
@@ -134,6 +165,10 @@ async function confirmAssign() {
 
 async function cancel(row) {
   await ElMessageBox.confirm('确定取消该订单？', '提示', { confirmButtonText: '确定', cancelButtonText: '取消' })
+  // 装车中订单取消属于敏感操作，需验证管理员密码
+  if (row.status === 'loading') {
+    await verifyAdminPassword('取消装车中订单需要验证管理员密码')
+  }
   await api.post(`/admin/orders/${row.id}/cancel`, { reason: '管理员取消' })
   ElMessage.success('已取消')
   load()
@@ -148,6 +183,18 @@ onUnmounted(() => clearInterval(timer))
 </script>
 
 <style scoped>
+.assign-panels { display: flex; gap: 1rem; }
+.panel { flex: 1; min-width: 0; border: 1px solid #e5e7eb; border-radius: 8px; overflow: hidden; }
+.panel-title { padding: 0.5rem 0.75rem; background: #f9fafb; border-bottom: 1px solid #e5e7eb; font-size: 0.85rem; color: #4b5563; font-weight: 600; }
+.panel-list { height: 300px; overflow-y: auto; }
+.worker-item { display: flex; justify-content: space-between; align-items: center; padding: 0.55rem 0.75rem; border-bottom: 1px solid #f3f4f6; cursor: pointer; }
+.worker-item:hover { background: #fff7ed; }
+.w-name { font-size: 0.9rem; color: #1f2937; }
+.w-phone { color: #9ca3af; font-size: 0.78rem; margin-left: 0.5rem; }
+.op { font-size: 0.78rem; flex-shrink: 0; }
+.op.add { color: #16a34a; }
+.op.remove { color: #ef4444; }
+.panel-empty { color: #9ca3af; text-align: center; padding: 2rem 0; font-size: 0.85rem; }
 .toolbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; flex-wrap: wrap; gap: 0.5rem; }
 .filters { display: flex; gap: 0.75rem; }
 .pager { margin-top: 1rem; justify-content: flex-end; }
