@@ -1,3 +1,6 @@
+# 本地开发用 Docker Compose（映射宿主机 80 端口）
+# 云服务器请使用：docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
+
 services:
   api:
     build:

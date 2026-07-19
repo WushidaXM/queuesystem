@@ -3,5 +3,9 @@ backend/uploads/
 web/node_modules/
 web/dist/
 .env
+.env.prod
 *.exe
 report/
+deploy/qs-app.tar.gz
+deploy/qs-app-staging/
+deploy/sshtool/node_modules/

@@ -11,7 +11,7 @@
 | 后端 | Go 1.22 + Gin + GORM + MySQL |
 | 小程序 | 微信原生 |
 | Web | Vue 3 + Vite + Element Plus |
-| 部署 | 云服务器 systemd + Nginx（本地可用 Docker Compose） |
+| 部署 | 云服务器 Docker Compose + 宿主机 Nginx HTTPS（本地也可用 Docker Compose） |
 
 ## 目录结构
 
@@ -20,7 +20,7 @@ queuesystem/
   backend/       # Go API
   miniprogram/   # 微信小程序（驾驶员 + 装车工人）
   web/           # 管理后台 + 公示大屏
-  deploy/        # 部署文件（Docker Compose、systemd、Nginx 配置）
+  deploy/        # Docker Compose、Nginx、生产环境变量与部署脚本
   docs/          # 文档
 ```
 
@@ -31,7 +31,7 @@ queuesystem/
 | [docs/REPORT.md](docs/REPORT.md) | 工作汇报：已完成功能、部署情况、遗留事项 |
 | [docs/LOGIC.md](docs/LOGIC.md) | 业务逻辑：订单状态机、派工算法、ETA、资金结算、权限 |
 | [docs/API.md](docs/API.md) | API 接口文档 |
-| [docs/DEPLOY.md](docs/DEPLOY.md) | 部署指南（云服务器 + 本地 Docker） |
+| [docs/DEPLOY.md](docs/DEPLOY.md) | 部署指南（云服务器 Docker Compose + 本地 Docker） |
 
 ## 快速开始（本地开发）
 
@@ -95,14 +95,22 @@ npm run dev
 
 ## 部署
 
-- **云服务器部署（当前生产方式）**：见 [docs/DEPLOY.md](docs/DEPLOY.md)，后端 systemd 服务 + Nginx HTTPS 反代
-- **本地 Docker 部署**：
+生产环境已改为 **Docker Compose**（旧 systemd `queuesystem` 已停用）：
+
+- 详见 [docs/DEPLOY.md](docs/DEPLOY.md)
+- 容器：`queuesystem-api`（API）、`queuesystem-web`（前端，本机 8081）
+- 宿主机 Nginx 继续负责 HTTPS、`/myself/` 个人站；MySQL 本机运行不入容器
 
 ```bash
+# 本地 Docker
 cd web && npm install && npm run build
 cd ../deploy
-# 编辑 .env（数据库、JWT_SECRET、微信 AppSecret 等）
+# 编辑 .env
 docker compose up -d --build
+
+# 云服务器生产
+cd /opt/queuesystem/app/deploy
+docker compose -f docker-compose.prod.yml --env-file .env.prod up -d --build
 ```
 
 ## 默认配置

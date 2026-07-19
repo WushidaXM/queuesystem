@@ -14,7 +14,7 @@
 | Web 管理后台 | 管理员/超级管理员 | 订单管理、用户管理、系统配置、流水查询、数据统计 |
 | Web 公示大屏 | 砖厂现场 | 实时展示排队与装车队列（WebSocket 推送） |
 
-技术栈：Go 1.22 + Gin + GORM + MySQL（后端）、微信原生小程序、Vue 3 + Element Plus（Web）、Nginx + systemd（生产部署）。
+技术栈：Go 1.22 + Gin + GORM + MySQL（后端）、微信原生小程序、Vue 3 + Element Plus（Web）、Docker Compose + 宿主机 Nginx（生产部署）。
 
 ## 二、已完成的工作
 
@@ -47,12 +47,10 @@
 
 ### 4. 部署上线
 
-- 项目已部署至云服务器（Ubuntu 24.04），后端以 systemd 服务 `queuesystem` 运行（开机自启、崩溃自动重启），Web 静态文件与 API 由 Nginx 统一通过 HTTPS 对外提供。
-- 停用了原有冲突的 `delivery-api` 服务；MySQL 与个人网站（/myself/）不受影响，正常运行。
-- 修复了 Nginx 反代 WebSocket 时 `Connection` 头传递问题（大屏实时推送依赖），握手验证通过。
-- 微信小程序 AppSecret 已配置到服务器环境变量，真实微信登录可用；小程序 `apiBase` 已指向 `https://xingmengai.top/api`。
-- 历史上传的车辆图片已从本地开发环境迁移至服务器。
-- 端到端验证通过：管理员登录、订单列表、系统配置、存储监控、小程序登录、大屏 WebSocket、图片访问均正常。
+- 项目已部署至云服务器（Ubuntu 24.04，域名 https://xingmengai.top）。
+- **当前生产方式为 Docker Compose**：容器 `queuesystem-api`（host 网络 :8080）、`queuesystem-web`（本机 8081）；宿主机 Nginx 负责 HTTPS、个人站 `/myself/`；MySQL 本机运行未入容器。
+- 旧的 systemd 服务 `queuesystem` 已停止并禁用；编排文件见 `deploy/docker-compose.prod.yml`，说明见 [DEPLOY.md](DEPLOY.md)。
+- 微信 AppSecret 配置在 `deploy/.env.prod`；历史上传图片目录 `/opt/queuesystem/uploads` 与 api 容器挂载共用。
 
 ## 三、访问方式
 
