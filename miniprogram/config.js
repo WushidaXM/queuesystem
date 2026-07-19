@@ -4,5 +4,5 @@
 module.exports = {
   apiBase: 'https://xingmengai.top/api',
   // devMode=true 时显示「开发模式登录」按钮，微信登录被拦截；正式使用请保持 false
-  devMode: false,
+  devMode: true,
 }

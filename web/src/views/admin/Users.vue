@@ -13,55 +13,56 @@
       <el-tab-pane label="管理员" name="admins" />
     </el-tabs>
 
-    <!-- 小程序用户列表 -->
-    <el-table v-if="role !== 'admins'" :data="list" stripe>
-      <el-table-column prop="id" label="ID" width="70" />
-      <el-table-column prop="name" label="姓名" min-width="100" />
-      <el-table-column prop="phone" label="手机号码" min-width="130" />
-      <el-table-column label="角色" width="100">
-        <template #default="{ row }">{{ roleTextMap[row.role] || row.role }}</template>
-      </el-table-column>
-      <el-table-column label="状态" width="90">
-        <template #default="{ row }">
-          <span :style="{ color: row.status === 'active' ? '#16a34a' : '#ef4444' }">
-            {{ userStatusTextMap[row.status] || row.status }}
-          </span>
-        </template>
-      </el-table-column>
-      <el-table-column label="余额（元）" width="110">
-        <template #default="{ row }">{{ fenToYuan(row.wallet?.balance ?? 0) }}</template>
-      </el-table-column>
-      <el-table-column label="操作" min-width="300">
-        <template #default="{ row }">
-          <el-button size="small" type="primary" @click="recharge(row)">充值</el-button>
-          <el-button size="small" @click="openEdit(row)">编辑</el-button>
-          <el-button size="small" :type="row.status === 'active' ? 'warning' : 'success'" @click="toggleStatus(row)">
-            {{ row.status === 'active' ? '禁用' : '启用' }}
-          </el-button>
-          <el-button size="small" type="danger" @click="removeUser(row)">删除</el-button>
-        </template>
-      </el-table-column>
-    </el-table>
+    <div class="table-wrap">
+      <el-table v-if="role !== 'admins'" :data="list" stripe>
+        <el-table-column prop="id" label="ID" width="70" />
+        <el-table-column prop="name" label="姓名" min-width="100" />
+        <el-table-column prop="phone" label="手机号码" min-width="130" />
+        <el-table-column label="角色" width="100">
+          <template #default="{ row }">{{ roleTextMap[row.role] || row.role }}</template>
+        </el-table-column>
+        <el-table-column label="状态" width="90">
+          <template #default="{ row }">
+            <span :style="{ color: row.status === 'active' ? '#16a34a' : '#ef4444' }">
+              {{ userStatusTextMap[row.status] || row.status }}
+            </span>
+          </template>
+        </el-table-column>
+        <el-table-column label="余额（元）" width="110">
+          <template #default="{ row }">{{ fenToYuan(row.wallet?.balance ?? 0) }}</template>
+        </el-table-column>
+        <el-table-column label="操作" min-width="300">
+          <template #default="{ row }">
+            <el-button size="small" type="primary" @click="recharge(row)">充值</el-button>
+            <el-button size="small" @click="openEdit(row)">编辑</el-button>
+            <el-button size="small" :type="row.status === 'active' ? 'warning' : 'success'" @click="toggleStatus(row)">
+              {{ row.status === 'active' ? '禁用' : '启用' }}
+            </el-button>
+            <el-button size="small" type="danger" @click="removeUser(row)">删除</el-button>
+          </template>
+        </el-table-column>
+      </el-table>
 
-    <!-- 管理员账号列表 -->
-    <el-table v-else :data="admins" stripe>
-      <el-table-column prop="id" label="ID" width="70" />
-      <el-table-column prop="username" label="登录用户名" min-width="140" />
-      <el-table-column prop="name" label="姓名" min-width="120" />
-      <el-table-column label="级别" width="130">
-        <template #default="{ row }">
-          <el-tag :type="row.role === 'super' ? 'danger' : 'primary'">
-            {{ row.role === 'super' ? '超级管理员' : '管理员' }}
-          </el-tag>
-        </template>
-      </el-table-column>
-      <el-table-column label="操作" min-width="140">
-        <template #default="{ row }">
-          <el-button v-if="row.role !== 'super' && isSuper" size="small" type="danger" @click="removeAdmin(row)">删除</el-button>
-          <span v-else style="color:#9ca3af">—</span>
-        </template>
-      </el-table-column>
-    </el-table>
+      <el-table v-else :data="admins" stripe>
+        <el-table-column prop="id" label="ID" width="70" />
+        <el-table-column prop="username" label="登录用户名" min-width="140" />
+        <el-table-column prop="name" label="姓名" min-width="120" />
+        <el-table-column label="级别" width="130">
+          <template #default="{ row }">
+            <el-tag :type="row.role === 'super' ? 'danger' : 'primary'">
+              {{ row.role === 'super' ? '超级管理员' : '管理员' }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" min-width="220">
+          <template #default="{ row }">
+            <el-button v-if="isSuper" size="small" type="primary" @click="resetPassword(row)">修改密码</el-button>
+            <el-button v-if="row.role !== 'super' && isSuper" size="small" type="danger" @click="removeAdmin(row)">删除</el-button>
+            <span v-if="!isSuper" style="color:#9ca3af">—</span>
+          </template>
+        </el-table-column>
+      </el-table>
+    </div>
 
     <el-dialog v-model="showCreate" title="新增用户" width="420px">
       <el-form label-width="100px">
@@ -205,6 +206,20 @@ async function removeUser(row) {
   load()
 }
 
+async function resetPassword(row) {
+  const selfHint = row.username === 'admin' || row.role === 'super' ? '（含超级管理员本人）' : ''
+  await verifyAdminPassword(`修改管理员密码需要验证当前超级管理员密码${selfHint}`)
+  const { value } = await ElMessageBox.prompt(`为「${row.name || row.username}」设置新密码（至少 6 位）`, '修改密码', {
+    inputType: 'password',
+    inputPattern: /.{6,}/,
+    inputErrorMessage: '密码至少 6 位',
+    confirmButtonText: '保存',
+    cancelButtonText: '取消',
+  })
+  await api.put(`/admin/admins/${row.id}/password`, { password: value })
+  ElMessage.success('密码已更新')
+}
+
 async function removeAdmin(row) {
   await ElMessageBox.confirm(`确定删除管理员「${row.name || row.username}」？`, '警告', {
     type: 'warning',
@@ -222,7 +237,6 @@ async function removeAdmin(row) {
 }
 
 async function recharge(row) {
-  // 每次充值都需要先验证管理员密码
   await verifyAdminPassword('充值操作需要验证管理员密码')
   const { value } = await ElMessageBox.prompt('充值金额（元）', '后台充值', {
     inputPattern: /^\d+(\.\d{1,2})?$/,
@@ -245,4 +259,5 @@ onUnmounted(() => clearInterval(timer))
 
 <style scoped>
 .toolbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; }
+.table-wrap { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
 </style>

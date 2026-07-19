@@ -2,7 +2,7 @@
   <div>
     <h2 style="margin-bottom:1rem">订单概览</h2>
     <el-row :gutter="16">
-      <el-col :span="6" v-for="item in cards" :key="item.label">
+      <el-col :xs="12" :sm="8" :md="6" v-for="item in cards" :key="item.label">
         <div class="stat-card">
           <div class="stat-value">{{ item.value }}</div>
           <div class="stat-label">{{ item.label }}</div>
@@ -33,15 +33,17 @@
       />
     </div>
 
-    <el-table :data="tableData" stripe>
-      <el-table-column prop="date" label="日期" />
-      <el-table-column prop="orders" label="下单数" />
-      <el-table-column prop="completed" label="完成数" />
-      <el-table-column prop="noshow" label="爽约数" />
-      <el-table-column label="砖款营收（元）">
-        <template #default="{ row }">{{ fenToYuan(row.revenue) }}</template>
-      </el-table-column>
-    </el-table>
+    <div class="table-wrap">
+      <el-table :data="tableData" stripe>
+        <el-table-column prop="date" label="日期" />
+        <el-table-column prop="orders" label="下单数" />
+        <el-table-column prop="completed" label="完成数" />
+        <el-table-column prop="noshow" label="爽约数" />
+        <el-table-column label="砖款营收（元）">
+          <template #default="{ row }">{{ fenToYuan(row.revenue) }}</template>
+        </el-table-column>
+      </el-table>
+    </div>
   </div>
 </template>
 
@@ -62,6 +64,7 @@ let timer = null
 const cards = computed(() => [
   { label: '总订单', value: stats.value.total_orders ?? 0 },
   { label: '排队中', value: stats.value.queued_count ?? 0 },
+  { label: '已到达', value: stats.value.arrived_count ?? 0 },
   { label: '装车中', value: stats.value.loading_count ?? 0 },
   { label: '今日完成', value: stats.value.completed_today ?? 0 },
   { label: '爽约中', value: stats.value.noshow_count ?? 0 },
@@ -100,7 +103,6 @@ function currentRange() {
   if (mode.value === 'range' && pickRange.value && pickRange.value.length === 2) {
     return { start: fmtDate(pickRange.value[0]), end: fmtDate(pickRange.value[1]) }
   }
-  // 默认近7日
   const end = new Date()
   const start = new Date(Date.now() - 6 * 24 * 3600 * 1000)
   return { start: fmtDate(start), end: fmtDate(end) }
@@ -110,7 +112,6 @@ function onModeChange() {
   loadStats()
 }
 
-// 数据到达后直接替换，不显示加载动画，避免页面闪烁
 async function loadStats() {
   const { start, end } = currentRange()
   const data = await api.get('/admin/stats/range', { params: { start, end } })
@@ -125,7 +126,6 @@ async function loadDashboard() {
 onMounted(() => {
   loadDashboard()
   loadStats()
-  // 定期自动刷新
   timer = setInterval(() => {
     loadDashboard()
     loadStats()
@@ -140,4 +140,5 @@ onUnmounted(() => clearInterval(timer))
 .stat-value { font-size: 1.75rem; font-weight: 700; color: #e85d04; }
 .stat-label { color: #6b7280; font-size: 0.875rem; margin-top: 0.25rem; }
 .range-bar { display: flex; align-items: center; gap: 1rem; margin: 1.5rem 0 1rem; flex-wrap: wrap; }
+.table-wrap { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
 </style>

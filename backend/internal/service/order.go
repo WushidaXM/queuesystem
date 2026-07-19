@@ -710,7 +710,71 @@ func (s *OrderService) AdminUpdate(orderID uint, updates map[string]interface{})
 	if len(safe) == 0 {
 		return errors.New("无有效更新字段")
 	}
-	return s.db.Model(&model.Order{}).Where("id = ?", orderID).Updates(safe).Error
+
+	// 状态变更时补齐关键时间戳，并触发派工/ETA 刷新
+	if raw, ok := safe["status"]; ok {
+		newStatus, _ := raw.(string)
+		if newStatus == "" {
+			return errors.New("状态不能为空")
+		}
+		valid := map[string]bool{
+			string(model.OrderQueued): true, string(model.OrderNoshow): true,
+			string(model.OrderArrived): true, string(model.OrderLoading): true,
+			string(model.OrderCompleted): true, string(model.OrderCancelled): true,
+		}
+		if !valid[newStatus] {
+			return fmt.Errorf("无效状态: %s", newStatus)
+		}
+		now := time.Now()
+		switch model.OrderStatus(newStatus) {
+		case model.OrderArrived:
+			if order.ArrivedAt == nil {
+				safe["arrived_at"] = now
+			}
+		case model.OrderLoading:
+			if order.LoadingStartedAt == nil {
+				safe["loading_started_at"] = now
+			}
+			if order.ArrivedAt == nil {
+				safe["arrived_at"] = now
+			}
+		case model.OrderCompleted:
+			safe["completed_at"] = now
+			if order.LoadingStartedAt == nil {
+				safe["loading_started_at"] = now
+			}
+		case model.OrderCancelled:
+			if reason, ok := updates["cancel_reason"].(string); ok && reason != "" {
+				safe["cancel_reason"] = reason
+			} else if order.CancelReason == "" {
+				safe["cancel_reason"] = "管理员修改状态取消"
+			}
+		}
+	}
+
+	if err := s.db.Model(&model.Order{}).Where("id = ?", orderID).Updates(safe).Error; err != nil {
+		return err
+	}
+
+	if _, ok := safe["status"]; ok {
+		newStatus := safe["status"].(string)
+		updated, _ := s.GetByID(orderID)
+		switch model.OrderStatus(newStatus) {
+		case model.OrderCompleted:
+			if updated != nil && order.Status != model.OrderCompleted {
+				s.settleOrderFunds(updated, "管理员改状态完成", false)
+			}
+		case model.OrderCancelled:
+			if updated != nil && order.Status != model.OrderCancelled {
+				refundBrick := order.Status != model.OrderLoading
+				s.settleOrderFunds(updated, "管理员改状态取消", refundBrick)
+			}
+		}
+		s.ReassignArrivedWorkers()
+		_ = s.RefreshAllETA()
+		s.notify()
+	}
+	return nil
 }
 
 // WorkerTasks 工人被派到的订单。scope=all 返回全部（含历史）；否则仅活动单（排队/爽约/已到达/装车中）

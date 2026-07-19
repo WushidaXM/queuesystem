@@ -44,7 +44,6 @@ Page({
     if (!this.data.loggedIn) return this.goLogin()
     wx.navigateTo({ url: '/pages/ledgers/ledgers' })
   },
-  goWorker() { wx.navigateTo({ url: '/pages/worker/tasks' }) },
 
   async logout() {
     const res = await wx.showModal({ title: '确认退出登录？' })

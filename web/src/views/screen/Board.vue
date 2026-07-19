@@ -9,7 +9,15 @@
         <h2>排队中 <span class="count">{{ queued.length }}</span></h2>
         <div class="cards">
           <article v-for="o in queued" :key="o.id" class="order-card">
-            <img v-if="o.vehicle_image" :src="imgUrl(o.vehicle_image)" class="vehicle-img" alt="" />
+            <img
+              v-if="o.vehicle_image"
+              :src="imgUrl(o.vehicle_image)"
+              class="vehicle-img"
+              alt="车辆照片"
+              referrerpolicy="no-referrer"
+              @error="onImgError"
+            />
+            <div v-else class="vehicle-img vehicle-placeholder">暂无照片</div>
             <div class="card-info">
               <div class="card-top">
                 <span class="seq">#{{ o.queue_position }}</span>
@@ -29,7 +37,15 @@
         <h2>装车中 <span class="count">{{ loading.length }}</span></h2>
         <div class="cards">
           <article v-for="o in loading" :key="o.id" class="order-card active">
-            <img v-if="o.vehicle_image" :src="imgUrl(o.vehicle_image)" class="vehicle-img" alt="" />
+            <img
+              v-if="o.vehicle_image"
+              :src="imgUrl(o.vehicle_image)"
+              class="vehicle-img"
+              alt="车辆照片"
+              referrerpolicy="no-referrer"
+              @error="onImgError"
+            />
+            <div v-else class="vehicle-img vehicle-placeholder">暂无照片</div>
             <div class="card-info">
               <div class="card-top">
                 <span class="seq">#0</span>
@@ -58,10 +74,37 @@ const now = ref('')
 let ws = null
 let clockTimer = null
 
+/** 车辆图片完整 URL：开发态本机常无 uploads，回退到线上域名 */
 function imgUrl(path) {
   if (!path) return ''
-  if (path.startsWith('http')) return path
-  return path.startsWith('/') ? path : `/uploads/${path}`
+  if (/^https?:\/\//i.test(path)) return path
+  const rel = path.startsWith('/uploads/')
+    ? path
+    : path.startsWith('/')
+      ? path
+      : `/uploads/${String(path).replace(/^\/+/, '').replace(/\\/g, '/')}`
+  if (import.meta.env.DEV) {
+    return `https://xingmengai.top${rel}`
+  }
+  return `${window.location.origin}${rel}`
+}
+
+function onImgError(e) {
+  const img = e?.target
+  if (!img || img.dataset.fallback === '1') return
+  const src = img.getAttribute('src') || ''
+  // 本机失败时再试一次线上；线上失败则换成占位
+  if (!src.includes('xingmengai.top')) {
+    img.dataset.fallback = '1'
+    const path = src.replace(/^https?:\/\/[^/]+/, '')
+    img.src = `https://xingmengai.top${path.startsWith('/') ? path : '/' + path}`
+    return
+  }
+  img.style.display = 'none'
+  const ph = document.createElement('div')
+  ph.className = 'vehicle-img vehicle-placeholder'
+  ph.textContent = '图片加载失败'
+  img.parentNode?.insertBefore(ph, img)
 }
 
 function statusText(s) {
@@ -174,7 +217,17 @@ onUnmounted(() => {
 .status.loading { color: #16a34a; }
 .status.arrived { color: #2563eb; }
 /* 3:4 竖版比例展示车辆照片（左侧） */
-.vehicle-img { width: 130px; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 8px; flex-shrink: 0; background: #f3f4f6; }
+.vehicle-img { width: 130px; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 8px; flex-shrink: 0; background: #f3f4f6; display: block; }
+.vehicle-placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  font-size: 0.75rem;
+  color: #9ca3af;
+  padding: 0.5rem;
+  box-sizing: border-box;
+}
 .plate { font-size: 1.5rem; font-weight: 700; color: #111827; }
 .name { color: #4b5563; margin: 0.35rem 0; font-size: 1.1rem; }
 .meta { font-size: 1rem; color: #6b7280; margin-top: 0.25rem; }

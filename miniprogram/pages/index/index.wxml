@@ -23,6 +23,10 @@
           <view class="info-line" wx:if="{{item.queue_position > 0}}"><text class="info-label">当前排位</text><text class="info-value">第{{item.queue_position}}名</text></view>
           <view class="info-line" wx:if="{{item.status === 'queued' || item.status === 'noshow'}}"><text class="info-label">预计装车</text><text class="info-value">{{item.est_loading_text}}</text></view>
           <view class="info-line" wx:if="{{item.arrived_at}}"><text class="info-label">到达时间</text><text class="info-value">{{item.arrived_text}}</text></view>
+          <view class="info-line" wx:if="{{item.status === 'arrived' || item.status === 'loading'}}">
+            <text class="info-label">装车工人</text>
+            <text class="info-value">{{item.workers_text || '待安排'}}</text>
+          </view>
           <view class="info-line" wx:if="{{item.loading_started_at}}"><text class="info-label">开始装车</text><text class="info-value">{{item.loading_started_text}}</text></view>
         </view>
       </view>

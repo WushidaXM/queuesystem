@@ -19,6 +19,7 @@ const routes = [
       { path: 'users', component: () => import('./views/admin/Users.vue') },
       { path: 'config', component: () => import('./views/admin/Config.vue') },
       { path: 'ledgers', component: () => import('./views/admin/Ledgers.vue') },
+      { path: 'ledgers/order/:id', component: () => import('./views/admin/LedgerOrderDetail.vue') },
     ],
   },
   {

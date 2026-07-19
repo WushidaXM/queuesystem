@@ -36,11 +36,6 @@
       <text class="menu-text">修改个人信息</text>
       <text class="arrow">›</text>
     </view>
-    <view class="menu-item" wx:if="{{loggedIn && user.role === 'worker'}}" bindtap="goWorker">
-      <text class="menu-icon">🚚</text>
-      <text class="menu-text">装车任务</text>
-      <text class="arrow">›</text>
-    </view>
   </view>
 
   <button wx:if="{{loggedIn}}" bindtap="logout" class="logout-btn">退出登录</button>

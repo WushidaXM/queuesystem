@@ -28,6 +28,9 @@ Page({
   },
 
   fmtOrder(o) {
+    const workers = (o.workers || [])
+      .map((w) => (w.worker && w.worker.name) || '')
+      .filter(Boolean)
     return {
       ...o,
       status_text: STATUS_TEXT[o.status] || o.status,
@@ -36,6 +39,7 @@ Page({
       est_loading_text: api.formatTime(o.est_loading_at),
       loading_started_text: api.formatTime(o.loading_started_at),
       arrived_text: api.formatTime(o.arrived_at),
+      workers_text: workers.length ? workers.join('、') : '',
     }
   },
 

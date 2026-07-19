@@ -110,8 +110,14 @@ const editable = computed(() =>
 const imageUrl = computed(() => {
   const img = order.value?.vehicle_image
   if (!img) return ''
-  if (img.startsWith('http') || img.startsWith('/')) return img
-  return `/uploads/${img}`
+  if (/^https?:\/\//i.test(img)) return img
+  const rel = img.startsWith('/uploads/')
+    ? img
+    : img.startsWith('/')
+      ? img
+      : `/uploads/${String(img).replace(/^\/+/, '').replace(/\\/g, '/')}`
+  if (import.meta.env.DEV) return `https://xingmengai.top${rel}`
+  return `${window.location.origin}${rel}`
 })
 const statusTagType = computed(() => {
   const map = { queued: 'warning', noshow: 'danger', arrived: 'primary', loading: 'success', completed: 'success', cancelled: 'info' }

@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"fmt"
 	"net/http"
 	"strconv"
 	"sync"
@@ -109,6 +110,7 @@ func (h *Handlers) Register(r *gin.Engine) {
 			admin.POST("/users/:id/recharge", h.AdminRecharge)
 			admin.GET("/wallet/ledgers", h.AdminLedgers)
 			admin.GET("/orders", h.AdminOrders)
+			admin.GET("/orders/:id/fund-flow", h.OrderFundFlow)
 			admin.GET("/orders/:id", h.GetOrder)
 			admin.PUT("/orders/:id", h.AdminUpdateOrder)
 			admin.POST("/orders/:id/assign", h.AssignWorkers)
@@ -116,6 +118,7 @@ func (h *Handlers) Register(r *gin.Engine) {
 			admin.GET("/admins", h.ListAdmins)
 			admin.POST("/admins", h.CreateAdmin)
 			admin.DELETE("/admins/:id", h.DeleteAdmin)
+			admin.PUT("/admins/:id/password", h.ResetAdminPassword)
 			admin.GET("/config", h.GetConfig)
 			admin.PUT("/config", h.UpdateConfig)
 			admin.GET("/storage", h.StorageStatus)
@@ -771,6 +774,87 @@ func (h *Handlers) DeleteAdmin(c *gin.Context) {
 		return
 	}
 	response.OK(c, gin.H{"ok": true})
+}
+
+// ResetAdminPassword 超级管理员重置任意管理员（含自己）的密码
+func (h *Handlers) ResetAdminPassword(c *gin.Context) {
+	claims := middleware.GetClaims(c)
+	if claims.Role != model.AdminRoleSuper {
+		response.Forbidden(c, "仅超级管理员可修改管理员密码")
+		return
+	}
+	id, _ := strconv.ParseUint(c.Param("id"), 10, 64)
+	var req struct {
+		Password string `json:"password" binding:"required"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		response.BadRequest(c, "参数错误")
+		return
+	}
+	if len(req.Password) < 6 {
+		response.BadRequest(c, "密码至少 6 位")
+		return
+	}
+	if err := h.auth.ResetAdminPassword(uint(id), req.Password); err != nil {
+		response.Fail(c, 400, err.Error())
+		return
+	}
+	response.OK(c, gin.H{"ok": true})
+}
+
+// OrderFundFlow 某订单的详细信息 + 全部相关资金流水
+func (h *Handlers) OrderFundFlow(c *gin.Context) {
+	id, _ := strconv.ParseUint(c.Param("id"), 10, 64)
+	order, err := h.order.GetByID(uint(id))
+	if err != nil {
+		response.Fail(c, 404, "订单不存在")
+		return
+	}
+	ledgers, err := h.wallet.ListLedgersByOrder(uint(id))
+	if err != nil {
+		response.ServerError(c, err.Error())
+		return
+	}
+	userName := ""
+	userPhone := ""
+	if order.User != nil {
+		userName = order.User.Name
+		userPhone = order.User.Phone
+	}
+	type flowItem struct {
+		ID            uint      `json:"id"`
+		Type          string    `json:"type"`
+		Amount        int64     `json:"amount"`
+		BalanceAfter  int64     `json:"balance_after"`
+		Remark        string    `json:"remark"`
+		CreatedAt     time.Time `json:"created_at"`
+		FromAccount   string    `json:"from_account"`
+		ToAccount     string    `json:"to_account"`
+		DirectionText string    `json:"direction_text"`
+	}
+	account := fmt.Sprintf("用户钱包(ID:%d %s %s)", order.UserID, userName, userPhone)
+	flows := make([]flowItem, 0, len(ledgers))
+	for _, l := range ledgers {
+		item := flowItem{
+			ID: l.ID, Type: string(l.Type), Amount: l.Amount,
+			BalanceAfter: l.Balance, Remark: l.Remark, CreatedAt: l.CreatedAt,
+		}
+		if l.Amount >= 0 {
+			item.FromAccount = "系统账户"
+			item.ToAccount = account
+			item.DirectionText = "系统账户 → " + account
+		} else {
+			item.FromAccount = account
+			item.ToAccount = "系统账户"
+			item.DirectionText = account + " → 系统账户"
+		}
+		flows = append(flows, item)
+	}
+	response.OK(c, gin.H{
+		"order":   h.order.ToCard(order),
+		"user":    gin.H{"id": order.UserID, "name": userName, "phone": userPhone},
+		"ledgers": flows,
+	})
 }
 
 func (h *Handlers) ScreenQueue(c *gin.Context) {

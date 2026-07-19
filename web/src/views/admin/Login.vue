@@ -24,7 +24,7 @@ import api from '../../api'
 
 const router = useRouter()
 const loading = ref(false)
-const form = ref({ username: 'admin', password: 'admin123' })
+const form = ref({ username: '', password: '' })
 
 async function login() {
   loading.value = true

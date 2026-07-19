@@ -186,3 +186,10 @@ func (s *WalletService) AdminListLedgers(userID uint, page, size int) ([]model.W
 	err := q.Order("id desc").Offset((page - 1) * size).Limit(size).Find(&list).Error
 	return list, total, err
 }
+
+// ListLedgersByOrder 某订单相关的全部资金流水（按时间正序）
+func (s *WalletService) ListLedgersByOrder(orderID uint) ([]model.WalletLedger, error) {
+	var list []model.WalletLedger
+	err := s.db.Where("order_id = ?", orderID).Order("id asc").Find(&list).Error
+	return list, err
+}

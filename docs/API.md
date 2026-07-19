@@ -59,6 +59,8 @@
 | DELETE | /admin/admins/:id | 删除管理员（仅超管，不能删自己） |
 | GET | /admin/config | 获取系统配置 |
 | PUT | /admin/config | 更新系统配置（仅超管） |
+| GET | /admin/orders/:id/fund-flow | 订单详情 + 该单全部资金流水（含账户流向） |
+| PUT | /admin/admins/:id/password | 重置管理员密码（仅超管，含自己） |
 | GET | /admin/storage | 服务器磁盘/内存占用与告警状态 |
 | POST | /admin/storage/ack | 确认已弹出存储告警（记录提醒时间） |
 

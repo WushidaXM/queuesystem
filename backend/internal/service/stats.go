@@ -19,6 +19,7 @@ func NewStatsService(db *gorm.DB) *StatsService {
 type DashboardStats struct {
 	TotalOrders       int64 `json:"total_orders"`
 	QueuedCount       int64 `json:"queued_count"`
+	ArrivedCount      int64 `json:"arrived_count"`
 	LoadingCount      int64 `json:"loading_count"`
 	CompletedToday    int64 `json:"completed_today"`
 	NoshowCount       int64 `json:"noshow_count"`
@@ -30,6 +31,7 @@ func (s *StatsService) Dashboard() (*DashboardStats, error) {
 	st := &DashboardStats{}
 	s.db.Model(&model.Order{}).Count(&st.TotalOrders)
 	s.db.Model(&model.Order{}).Where("status IN ?", []model.OrderStatus{model.OrderQueued, model.OrderNoshow}).Count(&st.QueuedCount)
+	s.db.Model(&model.Order{}).Where("status = ?", model.OrderArrived).Count(&st.ArrivedCount)
 	s.db.Model(&model.Order{}).Where("status = ?", model.OrderLoading).Count(&st.LoadingCount)
 	today := time.Now().Format("2006-01-02")
 	s.db.Model(&model.Order{}).Where("status = ? AND DATE(completed_at) = ?", model.OrderCompleted, today).Count(&st.CompletedToday)
@@ -64,6 +66,7 @@ func (s *StatsService) StatsRange(start, end time.Time) (*RangeStats, error) {
 		end = start.Add(400 * 24 * time.Hour)
 	}
 	res := &RangeStats{Total: DailyStat{Date: "总计"}}
+	var days []DailyStat
 	for d := start; !d.After(end); d = d.AddDate(0, 0, 1) {
 		ds := d.Format("2006-01-02")
 		var st DailyStat
@@ -73,11 +76,15 @@ func (s *StatsService) StatsRange(start, end time.Time) (*RangeStats, error) {
 		s.db.Model(&model.Order{}).Where("status = ? AND DATE(updated_at) = ?", model.OrderNoshow, ds).Count(&st.Noshow)
 		s.db.Model(&model.Order{}).Where("status = ? AND DATE(completed_at) = ?", model.OrderCompleted, ds).
 			Select("COALESCE(SUM(brick_amount),0)").Scan(&st.Revenue)
-		res.List = append(res.List, st)
+		days = append(days, st)
 		res.Total.Orders += st.Orders
 		res.Total.Completed += st.Completed
 		res.Total.Noshow += st.Noshow
 		res.Total.Revenue += st.Revenue
+	}
+	// 按时间由近到远返回
+	for i := len(days) - 1; i >= 0; i-- {
+		res.List = append(res.List, days[i])
 	}
 	return res, nil
 }
